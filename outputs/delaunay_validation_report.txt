@@ -1,0 +1,53 @@
+======================================================================
+REPORTE DE VALIDACIÓN - TRIANGULACIÓN DELAUNAY
+======================================================================
+
+RESUMEN GENERAL
+----------------------------------------------------------------------
+Total de muestras:           957
+Muestras válidas:            957
+Muestras inválidas:          0
+Tasa de validación:          100.00%
+
+ESTADÍSTICAS GLOBALES
+----------------------------------------------------------------------
+Total de triángulos:         16183
+Triángulos por muestra:      16.91 ± 0.65
+Rango triángulos/muestra:    [16, 20]
+Triángulos degenerados:      0 (0.0000%)
+
+Área de triángulos (px²):
+  Promedio:                  1235.68 ± 518.70
+  Rango:                     [0.04, 2857.02]
+
+ESTADÍSTICAS POR CATEGORÍA
+----------------------------------------------------------------------
+
+COVID:
+  Muestras:                  306
+  Total triángulos:          5195
+  Triángulos/muestra:        16.98
+  Triángulos degenerados:    0 (0.0000%)
+  Área promedio (px²):       1173.91 ± 530.78
+
+Normal:
+  Muestras:                  468
+  Total triángulos:          7874
+  Triángulos/muestra:        16.82
+  Triángulos degenerados:    0 (0.0000%)
+  Área promedio (px²):       1208.76 ± 494.34
+
+Viral_Pneumonia:
+  Muestras:                  183
+  Total triángulos:          3114
+  Triángulos/muestra:        17.02
+  Triángulos degenerados:    0 (0.0000%)
+  Área promedio (px²):       1406.78 ± 522.32
+
+======================================================================
+
+✓ Todas las muestras tienen triangulaciones válidas
+
+======================================================================
+FIN DEL REPORTE
+======================================================================
