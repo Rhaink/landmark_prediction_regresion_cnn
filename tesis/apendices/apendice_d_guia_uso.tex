@@ -1,0 +1,393 @@
+\chapter{Guía de Reproducción de Experimentos}
+\label{ap:guia_uso}
+
+Este apéndice proporciona instrucciones detalladas para reproducir completamente los experimentos reportados en esta tesis, desde la instalación del entorno hasta la ejecución del pipeline completo de entrenamiento y evaluación.
+
+\section{Requisitos del Sistema}
+\label{ap:requirements}
+
+\subsection{Hardware Mínimo}
+
+\begin{itemize}
+    \item \textbf{GPU}: 6GB VRAM (probado en AMD RX 6600 8GB)
+    \item \textbf{RAM}: 16GB (recomendado)
+    \item \textbf{Almacenamiento}: 10GB libres
+    \item \textbf{Sistema Operativo}: Linux (Ubuntu 20.04+), Windows 10+, macOS 11+
+\end{itemize}
+
+\subsection{Software Requerido}
+
+\begin{lstlisting}[language=bash, caption=Versiones de software]
+Python >= 3.9
+PyTorch >= 2.0
+CUDA 11.8+ (para NVIDIA) o ROCm 5.4+ (para AMD)
+\end{lstlisting}
+
+\section{Instalación del Entorno}
+\label{ap:installation}
+
+\subsection{Paso 1: Clonar Repositorio}
+
+\begin{lstlisting}[language=bash]
+git clone https://github.com/usuario/landmark_prediction.git
+cd landmark_prediction
+\end{lstlisting}
+
+\subsection{Paso 2: Crear Entorno Virtual}
+
+\begin{lstlisting}[language=bash]
+python -m venv venv
+source venv/bin/activate  # Linux/macOS
+# venv\Scripts\activate  # Windows
+\end{lstlisting}
+
+\subsection{Paso 3: Instalar Dependencias}
+
+\begin{lstlisting}[language=bash]
+pip install -r requirements.txt
+\end{lstlisting}
+
+\textbf{Contenido de requirements.txt:}
+\begin{lstlisting}
+torch>=2.0.0
+torchvision>=0.15.0
+numpy>=1.23.0
+opencv-python>=4.7.0
+pandas>=1.5.0
+scikit-learn>=1.2.0
+scipy>=1.10.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+tqdm>=4.65.0
+h5py>=3.8.0
+\end{lstlisting}
+
+\section{Preparación de Datos}
+\label{ap:data_preparation}
+
+\subsection{Estructura del Dataset}
+
+Organizar el dataset en la siguiente estructura:
+
+\begin{lstlisting}
+data/
+├── images/
+│   ├── COVID/
+│   │   ├── COVID-001.png
+│   │   ├── COVID-002.png
+│   │   └── ...
+│   ├── Normal/
+│   │   ├── Normal-001.png
+│   │   └── ...
+│   └── Viral_Pneumonia/
+│       ├── Viral-001.png
+│       └── ...
+└── coordenadas_maestro.csv
+\end{lstlisting}
+
+\subsection{Formato de Anotaciones CSV}
+
+El archivo \texttt{coordenadas\_maestro.csv} debe tener el formato:
+
+\begin{lstlisting}
+ID,x1,y1,x2,y2,...,x15,y15,filename
+1,50.2,30.5,48.7,31.2,...,145.3,180.9,COVID-001
+2,52.1,29.8,49.3,30.5,...,143.8,179.2,Normal-001
+...
+\end{lstlisting}
+
+\section{Ejecución del Pipeline Completo}
+\label{ap:full_pipeline}
+
+\subsection{Verificación del Entorno}
+
+\begin{lstlisting}[language=bash]
+python main.py check
+\end{lstlisting}
+
+Este comando verifica:
+\begin{itemize}
+    \item Instalación correcta de dependencias
+    \item Disponibilidad de GPU/CUDA
+    \item Existencia del dataset
+    \item Integridad de archivos de anotaciones
+\end{itemize}
+
+\subsection{Exploración de Datos}
+
+\begin{lstlisting}[language=bash]
+python main.py explore
+\end{lstlisting}
+
+Genera:
+\begin{itemize}
+    \item Estadísticas del dataset (distribución de categorías)
+    \item Visualización de landmarks de ejemplo
+    \item Análisis de coordenadas (rango, outliers)
+\end{itemize}
+
+\subsection{Entrenamiento en 4 Fases}
+
+\textbf{Phase 1: Head Training}
+\begin{lstlisting}[language=bash]
+python main.py train_geometric_phase1
+\end{lstlisting}
+
+Salida esperada:
+\begin{itemize}
+    \item Checkpoint: \texttt{checkpoints/geometric\_phase1.pt}
+    \item Error validation: $\sim$19 px
+    \item Tiempo: $\sim$1 minuto
+\end{itemize}
+
+\textbf{Phase 2: Full Fine-tuning con Wing Loss}
+\begin{lstlisting}[language=bash]
+python main.py train_geometric_phase2
+\end{lstlisting}
+
+Salida esperada:
+\begin{itemize}
+    \item Checkpoint: \texttt{checkpoints/geometric\_phase2.pt}
+    \item Error validation: $\sim$10.9 px
+    \item Tiempo: $\sim$4 minutos
+\end{itemize}
+
+\textbf{Phase 3: Symmetry Loss}
+\begin{lstlisting}[language=bash]
+python main.py train_geometric_symmetry
+\end{lstlisting}
+
+Salida esperada:
+\begin{itemize}
+    \item Checkpoint: \texttt{checkpoints/geometric\_symmetry.pt}
+    \item Error validation: $\sim$8.9 px
+    \item Tiempo: $\sim$3 minutos
+\end{itemize}
+
+\textbf{Phase 4: Complete Loss}
+\begin{lstlisting}[language=bash]
+python main.py train_geometric_complete
+\end{lstlisting}
+
+Salida esperada:
+\begin{itemize}
+    \item Checkpoint: \texttt{checkpoints/geometric\_complete.pt}
+    \item Error validation: $\sim$8.1 px
+    \item Tiempo: $\sim$3.7 minutos
+\end{itemize}
+
+\subsection{Evaluación del Modelo}
+
+\begin{lstlisting}[language=bash]
+python main.py evaluate
+\end{lstlisting}
+
+Genera:
+\begin{itemize}
+    \item \texttt{evaluation\_results/general\_metrics.csv}
+    \item \texttt{evaluation\_results/per\_landmark\_metrics.csv}
+    \item \texttt{evaluation\_results/per\_category\_metrics.csv}
+    \item \texttt{evaluation\_results/sample\_predictions.png}
+\end{itemize}
+
+\subsection{Generación de Predicciones Completas}
+
+\begin{lstlisting}[language=bash]
+python main.py predict_all
+\end{lstlisting}
+
+Genera:
+\begin{itemize}
+    \item \texttt{exports/predictions\_complete.pkl}
+    \item Predicciones para las 956 imágenes
+    \item Métricas geométricas por muestra
+\end{itemize}
+
+\subsection{Exportación Multi-Formato}
+
+\begin{lstlisting}[language=bash]
+python main.py export_results
+\end{lstlisting}
+
+Genera:
+\begin{itemize}
+    \item \texttt{exports/landmarks\_complete.csv}
+    \item \texttt{exports/landmarks\_complete.npz}
+    \item \texttt{exports/landmarks\_complete.h5}
+    \item \texttt{exports/summary.json}
+\end{itemize}
+
+\section{Uso Programático}
+\label{ap:programmatic_usage}
+
+\subsection{Cargar Modelo Entrenado}
+
+\begin{lstlisting}[language=Python, caption=Carga de modelo]
+import torch
+from src.models.resnet_regressor import ResNetLandmarkRegressor
+
+# Crear modelo
+model = ResNetLandmarkRegressor(num_landmarks=15, pretrained=False)
+
+# Cargar checkpoint
+checkpoint = torch.load('checkpoints/geometric_complete.pt')
+model.load_state_dict(checkpoint['model_state_dict'])
+model.eval()
+
+# Mover a GPU si disponible
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+model = model.to(device)
+\end{lstlisting}
+
+\subsection{Predecir en Nueva Imagen}
+
+\begin{lstlisting}[language=Python, caption=Predicción individual]
+import cv2
+import numpy as np
+from src.data.transforms import LandmarkTransforms
+
+# Cargar y preprocesar imagen
+image = cv2.imread('path/to/chest_xray.png', cv2.IMREAD_GRAYSCALE)
+image_rgb = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+
+# Aplicar transformaciones
+transforms = LandmarkTransforms(is_training=False, image_size=224)
+image_tensor = transforms.preprocess_image(image_rgb)
+image_tensor = image_tensor.unsqueeze(0).to(device)
+
+# Predecir
+with torch.no_grad():
+    landmarks_pred = model(image_tensor)
+
+# Desnormalizar coordenadas
+landmarks_pixels = landmarks_pred[0].cpu().numpy() * 224
+
+print(f"Landmarks predichos (15 puntos):")
+for i, (x, y) in enumerate(landmarks_pixels):
+    print(f"  Landmark {i}: ({x:.2f}, {y:.2f})")
+\end{lstlisting}
+
+\subsection{Cargar Resultados Exportados}
+
+\begin{lstlisting}[language=Python, caption=Carga de resultados]
+import pandas as pd
+import numpy as np
+import h5py
+
+# CSV
+df = pd.read_csv('exports/landmarks_complete.csv')
+print(df.head())
+
+# NPZ
+data = np.load('exports/landmarks_complete.npz')
+predictions = data['predictions']
+ground_truth = data['ground_truth']
+errors = data['errors_per_sample']
+
+# HDF5
+with h5py.File('exports/landmarks_complete.h5', 'r') as f:
+    predictions_h5 = f['predictions/coordinates'][:]
+    metrics = f['geometric_metrics/symmetry_error'][:]
+\end{lstlisting}
+
+\section{Personalización de Hiperparámetros}
+\label{ap:hyperparameters}
+
+Los hiperparámetros principales pueden modificarse editando los scripts de entrenamiento:
+
+\begin{lstlisting}[language=Python, caption=Configuración de hiperparámetros]
+# En scripts/training/train_complete_simple.py
+
+# Learning rates
+LR_BACKBONE = 2e-5  # Para backbone preentrenado
+LR_HEAD = 2e-4      # Para regression head
+
+# Pesos de pérdidas
+ALPHA_WING = 1.0      # Wing Loss
+BETA_SYMMETRY = 0.3   # Symmetry Loss
+GAMMA_DISTANCE = 0.2  # Distance Preservation
+
+# Entrenamiento
+EPOCHS = 70
+BATCH_SIZE = 8
+PATIENCE = 15  # Early stopping
+
+# Wing Loss
+OMEGA = 10.0
+EPSILON = 2.0
+\end{lstlisting}
+
+\section{Solución de Problemas Comunes}
+\label{ap:troubleshooting}
+
+\subsection{Error: Out of Memory (OOM)}
+
+\textbf{Síntoma:} \texttt{RuntimeError: CUDA out of memory}
+
+\textbf{Solución:}
+\begin{itemize}
+    \item Reducir \texttt{BATCH\_SIZE} de 8 a 4 o 2
+    \item Usar \texttt{torch.cuda.empty\_cache()} entre epochs
+    \item Entrenar en CPU (más lento): \texttt{device='cpu'}
+\end{itemize}
+
+\subsection{Error: Dataset no Encontrado}
+
+\textbf{Síntoma:} \texttt{FileNotFoundError: data/coordenadas\_maestro.csv not found}
+
+\textbf{Solución:}
+\begin{itemize}
+    \item Verificar que el dataset esté en \texttt{data/}
+    \item Verificar permisos de lectura
+    \item Usar rutas absolutas si es necesario
+\end{itemize}
+
+\subsection{Resultados No Reproducibles}
+
+\textbf{Causa:} Semillas aleatorias no fijadas correctamente
+
+\textbf{Solución:}
+\begin{lstlisting}[language=Python]
+import random
+import numpy as np
+import torch
+
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
+\end{lstlisting}
+
+\section{Verificación de Resultados}
+\label{ap:verification}
+
+Para verificar que la reproducción fue exitosa:
+
+\begin{enumerate}
+    \item \textbf{Error de validación Phase 4}: Debe estar entre 8.0-8.3 px
+    \item \textbf{Consistencia bilateral}: Debe ser $\geq$ 0.90
+    \item \textbf{Validez anatómica}: Debe ser $\geq$ 0.92
+    \item \textbf{Test error}: Debe estar entre 8.1-8.4 px
+\end{enumerate}
+
+Si los resultados difieren en más del 5\%, verificar:
+\begin{itemize}
+    \item Versiones exactas de PyTorch y dependencias
+    \item Semillas aleatorias correctamente establecidas
+    \item Dataset idéntico (mismas imágenes y anotaciones)
+    \item No hay modificaciones en el código fuente
+\end{itemize}
+
+\section{Contacto y Soporte}
+\label{ap:support}
+
+Para preguntas, reportar problemas o contribuciones:
+
+\begin{itemize}
+    \item \textbf{Issues}: https://github.com/usuario/landmark\_prediction/issues
+    \item \textbf{Documentación}: https://landmark-prediction.readthedocs.io
+    \item \textbf{Email}: contacto@proyecto.edu
+\end{itemize}

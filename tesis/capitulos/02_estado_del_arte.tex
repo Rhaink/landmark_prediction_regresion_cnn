@@ -1,0 +1,324 @@
+\chapter{Estado del Arte}
+\label{cap:estado_arte}
+
+Este capítulo presenta una revisión exhaustiva de la literatura científica relevante para el desarrollo de sistemas automatizados de detección de landmarks anatómicos en imágenes médicas. Se organiza en secciones que cubren: (1) deep learning en análisis de imágenes médicas, (2) arquitecturas de redes neuronales convolucionales, (3) técnicas de transfer learning, (4) métodos de detección de landmarks, (5) funciones de pérdida especializadas, (6) restricciones geométricas en aprendizaje automático, y (7) aplicaciones específicas en radiografías de tórax y COVID-19.
+
+\section{Deep Learning en Imágenes Médicas}
+\label{sec:dl_medical}
+
+\subsection{Evolución Histórica}
+
+El análisis automatizado de imágenes médicas ha experimentado una transformación radical con la introducción de técnicas de deep learning. Antes del año 2012, los enfoques predominantes se basaban en ingeniería manual de características (\textit{hand-crafted features}) combinada con clasificadores tradicionales como Support Vector Machines (SVM) o Random Forests \cite{Shen2017}. Estos métodos requerían conocimiento experto del dominio para diseñar descriptores específicos (SIFT, HOG, Haralick textures) y presentaban limitaciones significativas en generalización.
+
+El punto de inflexión ocurrió en 2012 con el triunfo de AlexNet \cite{Krizhevsky2012} en el desafío ImageNet Large Scale Visual Recognition Challenge (ILSVRC), demostrando que redes neuronales profundas con aprendizaje de representaciones jerárquicas superaban dramáticamente los enfoques tradicionales. Este resultado catalizó la adopción de deep learning en visión por computador y, subsecuentemente, en análisis de imágenes médicas.
+
+Litjens et al. \cite{Litjens2017} presentaron una revisión comprehensiva de aplicaciones de deep learning en imagenología médica, identificando más de 300 contribuciones científicas entre 2012 y 2017 en modalidades que incluyen radiografía, tomografía computarizada (CT), resonancia magnética (MRI), microscopía histopatológica, y ultrasonido. Los autores destacan que las redes neuronales convolucionales (CNNs) han alcanzado desempeño comparable o superior al de expertos humanos en tareas específicas como detección de nódulos pulmonares \cite{Setio2017}, clasificación de lesiones dermatológicas \cite{Esteva2017}, y diagnóstico de retinopatía diabética \cite{Gulshan2016}.
+
+\subsection{Ventajas del Deep Learning en Contexto Médico}
+
+Las CNNs ofrecen ventajas fundamentales para análisis de imágenes médicas:
+
+\begin{enumerate}
+    \item \textbf{Aprendizaje de representaciones jerárquicas:} Las capas sucesivas de la red aprenden automáticamente características desde primitivas de bajo nivel (bordes, texturas) hasta representaciones semánticas de alto nivel (órganos, lesiones), eliminando la necesidad de ingeniería manual de características.
+
+    \item \textbf{Invarianza a transformaciones:} Mediante operaciones de convolución y pooling, las CNNs desarrollan invarianza parcial a traslaciones, rotaciones pequeñas y cambios de escala, propiedades valiosas dada la variabilidad en posicionamiento del paciente y parámetros de adquisición.
+
+    \item \textbf{Capacidad de generalización:} Con datasets suficientemente grandes y estrategias de regularización apropiadas (dropout, data augmentation), las CNNs generalizan efectivamente a casos no vistos durante el entrenamiento.
+
+    \item \textbf{Optimización end-to-end:} Todo el pipeline desde píxeles de entrada hasta predicción final se optimiza conjuntamente mediante retropropagación, permitiendo adaptación óptima de todas las etapas a la tarea específica.
+\end{enumerate}
+
+\subsection{Desafíos Particulares en Imágenes Médicas}
+
+A pesar de sus ventajas, la aplicación de deep learning a imágenes médicas enfrenta desafíos específicos del dominio \cite{Ker2018}:
+
+\begin{itemize}
+    \item \textbf{Escasez de datos anotados:} La anotación de imágenes médicas requiere expertise especializada de radiólogos, patólogos u otros profesionales, resultando en datasets típicamente más pequeños que en visión por computador general. Mientras ImageNet contiene millones de imágenes anotadas, los datasets médicos raras veces exceden decenas de miles de casos.
+
+    \item \textbf{Desbalance de clases:} Las condiciones patológicas suelen ser mucho menos frecuentes que casos normales, generando distribuciones de clases altamente desbalanceadas.
+
+    \item \textbf{Variabilidad inter-observador:} Incluso expertos experimentados pueden discrepar en anotaciones, introduciendo ruido en las etiquetas de entrenamiento.
+
+    \item \textbf{Interpretabilidad clínica:} Los modelos de deep learning son frecuentemente criticados como ``cajas negras'', limitación particularmente problemática en contexto médico donde la explicabilidad de decisiones resulta crucial para aceptación clínica y regulatoria.
+
+    \item \textbf{Generalización a diferentes equipos:} Las imágenes médicas pueden variar significativamente entre diferentes fabricantes de equipos, protocolos de adquisición y centros hospitalarios, requiriendo robustez a estos shifts de distribución.
+\end{itemize}
+
+\section{Arquitecturas de Redes Neuronales Convolucionales}
+\label{sec:arquitecturas_cnn}
+
+\subsection{Arquitecturas Fundacionales}
+
+Las arquitecturas de CNNs han evolucionado significativamente desde LeNet-5 \cite{LeCun1998}. La secuencia histórica de hitos incluye:
+
+\textbf{AlexNet (2012)} \cite{Krizhevsky2012} introdujo varias innovaciones clave: uso intensivo de ReLU activations para acelerar entrenamiento, dropout para regularización, y explotación de GPUs para computación paralela masiva.
+
+\textbf{VGGNet (2014)} \cite{Simonyan2015} demostró que el incremento sistemático de profundidad mediante bloques de convoluciones 3$\times$3 mejora consistentemente el desempeño, alcanzando 19 capas.
+
+\textbf{GoogLeNet/Inception (2014)} \cite{Szegedy2015} introdujo módulos Inception que procesan la entrada simultáneamente con convoluciones de diferentes tamaños (1$\times$1, 3$\times$3, 5$\times$5), capturando patrones multi-escala eficientemente.
+
+\textbf{ResNet (2015)} \cite{He2016} revolucionó el campo con conexiones residuales (\textit{skip connections}) que permiten entrenar redes extremadamente profundas (hasta 152 capas) mitigando el problema de degradación de gradientes. Las conexiones residuales implementan la identidad $\mathcal{F}(x) + x$ donde $\mathcal{F}$ representa transformaciones aprendidas, facilitando el flujo de gradientes.
+
+\subsection{ResNet: Arquitectura Fundamental}
+
+ResNet \cite{He2016} constituye un punto de inflexión en el diseño de arquitecturas profundas. Los autores identificaron que simplemente apilar capas adicionales en redes profundas no mejoraba, sino que degradaba el desempeño, fenómeno que atribuyeron a dificultades de optimización más que a sobreajuste.
+
+La innovación central de ResNet consiste en reformular el aprendizaje como función residual. En lugar de esperar que capas apiladas aproximen directamente una función deseada $\mathcal{H}(x)$, se les permite aprender la función residual $\mathcal{F}(x) = \mathcal{H}(x) - x$, con la salida final siendo $\mathcal{F}(x) + x$. Esta reformulación facilita enormemente la optimización, pues si la función identidad resulta óptima, resulta más simple para la red empujar pesos residuales hacia cero que aprender explícitamente una transformación identidad.
+
+La arquitectura ResNet-18, empleada en el presente trabajo, consta de:
+\begin{itemize}
+    \item Capa convolucional inicial 7$\times$7, stride 2, 64 filtros
+    \item Max pooling 3$\times$3, stride 2
+    \item 4 bloques residuales con [64, 128, 256, 512] canales
+    \item 2 bloques básicos por etapa (total 8 bloques)
+    \item Global average pooling
+    \item Capa fully-connected final
+\end{itemize}
+
+Con aproximadamente 11.7 millones de parámetros, ResNet-18 representa un balance óptimo entre capacidad representacional y eficiencia computacional, especialmente relevante para despliegue en hardware de recursos limitados.
+
+\subsection{Mecanismos de Atención en CNNs}
+
+Los mecanismos de atención permiten a las redes enfocarse selectivamente en regiones relevantes de la imagen. Squeeze-and-Excitation Networks (SENet) \cite{Hu2018} introducen atención a nivel de canal, recalibrando selectivamente respuestas de características.
+
+Coordinate Attention \cite{Hou2021} representa un avance específicamente relevante para localización de puntos. A diferencia de mecanismos de atención que comprimen completamente información espacial mediante global average pooling, Coordinate Attention descompone la atención en dos direcciones: horizontal y vertical. Esto preserva información de localización explícita mientras mantiene eficiencia computacional, resultando particularmente útil para tareas de detección de landmarks donde la localización precisa es fundamental.
+
+\section{Transfer Learning y Fine-Tuning}
+\label{sec:transfer_learning}
+
+\subsection{Fundamentos de Transfer Learning}
+
+Transfer learning explota el principio de que representaciones aprendidas en tareas relacionadas pueden transferirse efectivamente a nuevas tareas, especialmente cuando los datos de la tarea objetivo son limitados \cite{Pan2010}. En visión por computador, el paradigma dominante consiste en:
+
+\begin{enumerate}
+    \item \textbf{Preentrenamiento (pre-training):} Entrenar una red profunda en un dataset grande de propósito general (típicamente ImageNet con 1.2 millones de imágenes, 1000 clases).
+    \item \textbf{Fine-tuning:} Adaptar el modelo preentrenado a la tarea específica con el dataset objetivo, típicamente más pequeño.
+\end{enumerate}
+
+\subsection{Aplicabilidad a Imágenes Médicas}
+
+Una pregunta fundamental es: ¿son transferibles características aprendidas en imágenes naturales (ImageNet) a imágenes médicas de modalidades completamente diferentes (radiografías, CT, MRI)? Raghu et al. \cite{Raghu2019} investigaron sistemáticamente esta cuestión, concluyendo que:
+
+\begin{itemize}
+    \item El preentrenamiento en ImageNet proporciona beneficios incluso para tareas médicas, particularmente cuando el dataset médico es pequeño ($<$10,000 imágenes).
+    \item Las capas iniciales de redes preentrenadas (que detectan bordes, texturas, patrones geométricos básicos) resultan altamente transferibles incluso entre dominios muy diferentes.
+    \item El beneficio principal del preentrenamiento no es tanto en desempeño final alcanzable (que eventualmente puede igualarse entrenando desde cero con suficientes datos), sino en velocidad de convergencia y cantidad de datos requeridos.
+\end{itemize}
+
+Tajbakhsh et al. \cite{Tajbakhsh2016} realizaron experimentos extensivos comparando entrenamiento desde cero versus fine-tuning desde ImageNet en aplicaciones médicas, concluyendo que transfer learning resulta consistentemente superior cuando se dispone de menos de 10,000 imágenes anotadas.
+
+\subsection{Estrategias de Fine-Tuning}
+
+Las estrategias comunes de fine-tuning incluyen \cite{Yosinski2014}:
+
+\textbf{Feature extraction:} Congelar todas las capas convolucionales preentrenadas y entrenar únicamente las capas finales (fully-connected). Apropiado cuando el dataset objetivo es muy pequeño y similar al dominio de preentrenamiento.
+
+\textbf{Fine-tuning parcial:} Congelar las capas iniciales (features generales) y fine-tuning de capas superiores (features específicas). Balance entre preservar conocimiento general y adaptar a la tarea específica.
+
+\textbf{Fine-tuning completo:} Entrenar todas las capas con típicamente tasas de aprendizaje diferenciadas: menor para capas preentrenadas (preservar conocimiento general) y mayor para capas nuevas (aprender rápidamente representaciones específicas).
+
+La elección de estrategia depende fundamentalmente del tamaño del dataset objetivo y similitud con el dominio de preentrenamiento.
+
+\section{Detección de Landmarks Anatómicos}
+\label{sec:landmark_detection}
+
+\subsection{Definición y Relevancia Clínica}
+
+Los landmarks anatómicos constituyen puntos de referencia en imágenes médicas que corresponden a estructuras anatómicas específicas y reproducibles. En radiografías de tórax, ejemplos incluyen ápices pulmonares, ángulos costofrénicos, puntos de máxima curvatura del corazón, y bifurcación traqueal.
+
+La localización precisa de landmarks sirve múltiples propósitos clínicos:
+\begin{itemize}
+    \item \textbf{Mediciones cuantitativas:} Cálculo del índice cardiotorácico (ratio ancho cardíaco/ancho torácico) para evaluación de cardiomegalia.
+    \item \textbf{Registro de imágenes:} Alineación de estudios longitudinales para seguimiento de evolución de enfermedad.
+    \item \textbf{Segmentación automática:} Inicialización de algoritmos de segmentación de órganos.
+    \item \textbf{Detección de anomalías:} Identificación de asimetrías indicativas de patología.
+\end{itemize}
+
+\subsection{Enfoques Clásicos vs Deep Learning}
+
+\textbf{Métodos tradicionales} se basaban en Active Shape Models (ASM) \cite{Cootes1995} y Active Appearance Models (AAM) \cite{Cootes2001}, que ajustan iterativamente modelos paramétricos de forma y apariencia a la imagen observada. Estos métodos requieren inicialización cercana a la solución y son sensibles a variabilidad de apariencia significativa.
+
+\textbf{Enfoques basados en deep learning} reformulan la detección como regresión directa de coordenadas. Payer et al. \cite{Payer2016} propusieron arquitecturas CNN especializadas para detección de landmarks en radiografías de mano, logrando precisión sub-milimétrica. Su enfoque combina predicción de heatmaps (mapas de calor probabilísticos) con regresión espacial.
+
+\subsection{Heatmap Regression vs Coordinate Regression}
+
+Dos paradigmas dominan la detección de landmarks mediante deep learning:
+
+\textbf{Heatmap regression} \cite{Newell2016}: La red predice un heatmap gaussiano centrado en cada landmark. Durante inferencia, la posición se extrae identificando el máximo del heatmap. Ventajas: preserva información espacial bidimensional, permite múltiples hipótesis. Desventajas: resolución limitada por dimensionalidad del heatmap, computacionalmente costoso para muchos landmarks.
+
+\textbf{Coordinate regression} \cite{Zhang2014}: La red predice directamente coordenadas $(x, y)$ como valores continuos. Ventajas: eficiencia computacional, predicciones sub-píxel directas. Desventajas: puede ser más sensible a outliers, no captura multimodalidad.
+
+El presente trabajo adopta coordinate regression dada la eficiencia computacional requerida para despliegue clínico y la naturaleza unimodal de los landmarks torácicos (cada landmark tiene una única localización correcta sin ambigüedad).
+
+\subsection{Trabajos Relacionados en Radiografías de Tórax}
+
+Tang et al. \cite{Tang2019} desarrollaron un sistema de detección de 4 landmarks anatómicos en radiografías de tórax usando U-Net para generación de heatmaps. Reportan precisión de 5.32 píxeles en promedio, pero sobre un conjunto reducido de landmarks.
+
+Sogancioglu et al. \cite{Sogancioglu2021} propusieron CheXNet-Attention, combinando DenseNet-121 con módulos de atención para detección de 22 landmarks anatómicos en el dataset JSRT (247 imágenes). Reportan error medio de 3.9 píxeles, destacando la importancia de augmentación agresiva de datos dado el dataset pequeño.
+
+Grbic et al. \cite{Grbic2012} presentaron un enfoque basado en marginal space learning para detección de landmarks cardiotorácicos, alcanzando 6.8 píxeles de error medio pero requiriendo ingeniería intensiva de características.
+
+\section{Funciones de Pérdida Especializadas}
+\label{sec:loss_functions}
+
+\subsection{Limitaciones de MSE para Regresión de Landmarks}
+
+El Error Cuadrático Medio (MSE) constituye la función de pérdida estándar para regresión:
+\begin{equation}
+    \mathcal{L}_{MSE} = \frac{1}{N} \sum_{i=1}^{N} (y_i - \hat{y}_i)^2
+\end{equation}
+
+MSE presenta propiedades matemáticas convenientes (diferenciabilidad, convexidad) pero limitaciones para detección de landmarks:
+
+\begin{enumerate}
+    \item \textbf{Sensibilidad a outliers:} La penalización cuadrática amplifica desproporcionadamente errores grandes, pudiendo dominar el gradiente.
+    \item \textbf{Tratamiento uniforme:} No distingue entre errores clínicamente relevantes (1-5 píxeles) y outliers (50+ píxeles).
+    \item \textbf{Convergencia subóptima cerca de la solución:} El gradiente proporcional al error puede resultar demasiado grande para refinamiento fino.
+\end{enumerate}
+
+\subsection{Wing Loss: Precisión Sub-Píxel}
+
+Wing Loss \cite{Feng2018} fue diseñada específicamente para facial landmark detection, abordando las limitaciones de MSE:
+
+\begin{equation}
+    \mathcal{L}_{wing}(x) = \begin{cases}
+        \omega \ln(1 + \frac{|x|}{\epsilon}) & \text{si } |x| < \omega \\
+        |x| - C & \text{en otro caso}
+    \end{cases}
+\end{equation}
+
+donde $C = \omega - \omega \ln(1 + \omega/\epsilon)$ garantiza continuidad.
+
+Wing Loss implementa un régimen dual:
+\begin{itemize}
+    \item \textbf{Régimen logarítmico} ($|x| < \omega$): Amplifica gradientes para errores pequeños, forzando precisión sub-píxel.
+    \item \textbf{Régimen lineal} ($|x| \geq \omega$): Penalización suave para outliers, robustez.
+\end{itemize}
+
+Los hiperparámetros $\omega$ (threshold) y $\epsilon$ (curvatura) controlan la transición entre regímenes. Feng et al. \cite{Feng2018} reportan mejoras del 20-30\% sobre MSE en detección facial de landmarks.
+
+\subsection{Adaptive Wing Loss}
+
+Adaptive Wing Loss \cite{Wang2019} extiende Wing Loss permitiendo pesos adaptativos por landmark:
+\begin{equation}
+    \mathcal{L}_{awing} = \sum_{i=1}^{L} w_i \mathcal{L}_{wing}(y_i - \hat{y}_i)
+\end{equation}
+
+donde $w_i$ representa la importancia clínica o dificultad del landmark $i$. Esto permite enfatizar estructuras anatómicas críticas o compensar desbalances de dificultad.
+
+\subsection{Funciones de Pérdida Geométricas}
+
+Un área emergente incorpora restricciones geométricas explícitas en la función de pérdida. Thaler et al. \cite{Thaler2021} propusieron penalizaciones de distancia que preservan relaciones geométricas entre landmarks, mejorando consistencia anatómica.
+
+Zeng et al. \cite{Zeng2020} introdujeron Graph Convolutional Networks (GCNs) que modelan relaciones estructuradas entre landmarks, permitiendo propagación de información entre puntos relacionados.
+
+\section{Restricciones Geométricas en Aprendizaje Automático}
+\label{sec:geometric_constraints}
+
+\subsection{Simetría Bilateral en Anatomía}
+
+La anatomía humana exhibe simetría bilateral aproximada, principio aprovechable como prior inductivo en modelos de aprendizaje automático. Donner et al. \cite{Donner2013} demostraron que la imposición explícita de restricciones de simetría mejora significativamente la detección de landmarks en radiografías pediátricas de mano.
+
+Las estrategias de incorporación de simetría incluyen:
+\begin{itemize}
+    \item \textbf{Data augmentation simétrica:} Generar pares de imágenes originales y horizontalmente invertidas.
+    \item \textbf{Arquitecturas simétricas:} Diseñar redes que procesen simultáneamente regiones izquierda y derecha con pesos compartidos.
+    \item \textbf{Penalizaciones de simetría:} Añadir términos a la función de pérdida que penalicen asimetrías injustificadas.
+\end{itemize}
+
+\subsection{Preservación de Distancias Anatómicas}
+
+Ciertas distancias anatómicas presentan distribuciones relativamente estrechas en poblaciones normales. Por ejemplo, el índice cardiotorácico normal es $<$0.5 en adultos. La preservación de tales relaciones métricas puede implementarse mediante:
+
+\begin{equation}
+    \mathcal{L}_{dist} = \sum_{(i,j) \in \mathcal{P}} \left| \|y_i - y_j\| - \|\hat{y}_i - \hat{y}_j\| \right|
+\end{equation}
+
+donde $\mathcal{P}$ representa pares de landmarks con relaciones de distancia significativas.
+
+\subsection{Triangulación de Delaunay en Modelado de Forma}
+
+La triangulación de Delaunay \cite{Delaunay1934} constituye una forma canónica de particionar el plano basado en un conjunto de puntos, maximizando el ángulo mínimo de todos los triángulos. Sus propiedades (unicidad, estabilidad) la hacen atractiva para modelar estructuras anatómicas.
+
+Heimann y Meinzer \cite{Heimann2009} revisaron métodos de modelado estadístico de forma que emplean triangulación de Delaunay para representar topología anatómica. En el contexto de landmarks, la triangulación permite:
+\begin{itemize}
+    \item Definir vecindades naturales entre puntos
+    \item Detectar configuraciones geométricas anómalas
+    \item Facilitar interpolación mediante coordenadas baricéntricas
+\end{itemize}
+
+\section{Análisis de Imágenes Torácicas y COVID-19}
+\label{sec:covid_imaging}
+
+\subsection{Hallazgos Radiológicos en COVID-19}
+
+La pandemia de COVID-19 ha intensificado la investigación en análisis automatizado de radiografías de tórax. Las manifestaciones radiológicas típicas de COVID-19 incluyen \cite{Jacobi2020}:
+
+\begin{itemize}
+    \item Opacidades en vidrio esmerilado bilaterales, frecuentemente periféricas
+    \item Consolidaciones irregulares
+    \item Distribución predominantemente basal y periférica
+    \item Progresión temporal de hallazgos
+\end{itemize}
+
+Estas características pueden oscurecer parcialmente los landmarks anatómicos normales, presentando desafíos para sistemas de detección automática.
+
+\subsection{Sistemas de Detección y Clasificación de COVID-19}
+
+Numerosos trabajos han aplicado deep learning para detección de COVID-19 en radiografías:
+
+Wang et al. \cite{Wang2020COVID} introdujeron COVID-Net, una CNN diseñada específicamente para clasificación tripartita (Normal, Neumonía no-COVID, COVID-19), alcanzando 93.3\% de sensibilidad para COVID-19 en el dataset COVIDx.
+
+Apostolopoulos y Mpesiana \cite{Apostolopoulos2020} compararon arquitecturas de transfer learning (VGG-19, Inception, Xception, MobileNet) para detección de COVID-19, reportando mejor desempeño con VGG-19 (98.75\% accuracy).
+
+Ozturk et al. \cite{Ozturk2020} propusieron DarkCovidNet basada en la arquitectura YOLO para detección en tiempo real, enfatizando la importancia de procesamiento rápido en contexto de triaje clínico.
+
+\subsection{Limitaciones y Desafíos}
+
+A pesar del progreso significativo, múltiples revisiones sistemáticas \cite{Roberts2021, Wynants2020} han identificado limitaciones prevalentes en la literatura de COVID-19 imaging con IA:
+
+\begin{itemize}
+    \item \textbf{Riesgo de sesgo alto:} Muchos estudios utilizan datasets con distribuciones no representativas o imágenes de fuentes heterogéneas sin validación apropiada.
+    \item \textbf{Falta de validación externa:} Pocos trabajos validan en datasets completamente independientes del centro donde se desarrolló el modelo.
+    \item \textbf{Transparencia limitada:} Frecuentemente no se comparte código, datos ni detalles suficientes para reproducción.
+    \item \textbf{Comparación inadecuada:} Muchos trabajos no comparan contra baselines sólidos o métodos existentes.
+\end{itemize}
+
+Estas observaciones motivan la necesidad de investigación rigurosa, reproducible y transparente.
+
+\section{Síntesis y Posicionamiento del Trabajo Presente}
+\label{sec:sintesis}
+
+La revisión de literatura revela varios hallazgos clave:
+
+\begin{enumerate}
+    \item \textbf{Transfer learning desde ImageNet resulta efectivo} incluso para imágenes médicas de modalidades diferentes, especialmente con datasets limitados ($<$10,000 imágenes).
+
+    \item \textbf{ResNet-18 representa un balance óptimo} entre capacidad representacional y eficiencia computacional para aplicaciones médicas.
+
+    \item \textbf{Wing Loss supera consistentemente a MSE} en tareas de regresión de landmarks, proporcionando precisión sub-píxel.
+
+    \item \textbf{Restricciones geométricas} (simetría, preservación de distancias) han demostrado valor en trabajos previos pero rara vez se combinan sistemáticamente en un framework unificado.
+
+    \item \textbf{La literatura de COVID-19 imaging} adolece frecuentemente de rigor metodológico, motivando la necesidad de estudios transparentes y reproducibles.
+
+    \item \textbf{Pocos trabajos abordan específicamente} la detección de landmarks en radiografías de tórax con validación rigurosa en múltiples categorías patológicas.
+\end{enumerate}
+
+El presente trabajo se posiciona en este contexto mediante:
+
+\begin{itemize}
+    \item \textbf{Combinación sistemática} de Wing Loss con restricciones de simetría bilateral y preservación de distancias en una función de pérdida geométrica completa.
+
+    \item \textbf{Estrategia de entrenamiento progresivo en cuatro fases} que incorpora incrementalmente restricciones geométricas, permitiendo evaluar contribuciones individuales.
+
+    \item \textbf{Validación rigurosa} sobre 956 imágenes incluyendo COVID-19, neumonía viral y casos normales, con división estricta train/val/test y semilla aleatoria fija.
+
+    \item \textbf{Transparencia completa}: código fuente, experimentos, resultados y documentación disponibles para reproducción.
+
+    \item \textbf{Evaluación no solo mediante métricas estándar} (error en píxeles) sino también métricas geométricas especializadas (consistencia bilateral, validez anatómica) y benchmarks clínicos.
+
+    \item \textbf{Demostración empírica} de que conocimiento del dominio (restricciones anatómicas) supera incrementos de complejidad arquitectural (mecanismos de atención) en datasets médicos limitados.
+\end{itemize}
+
+Esta combinación de elementos constituye una contribución original al estado del arte en detección automatizada de landmarks anatómicos en imágenes médicas.

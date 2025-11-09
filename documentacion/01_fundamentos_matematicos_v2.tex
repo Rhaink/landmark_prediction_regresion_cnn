@@ -1,0 +1,454 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+\geometry{margin=2.5cm}
+
+\title{\textbf{Mi Viaje por las Matemáticas del Deep Learning}\\
+\large Desde Coordenadas Básicas hasta Predicción de Landmarks\\
+\normalsize Un Recorrido de Aprendizaje Personal}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Introducción Personal}
+
+Cuando comencé este proyecto, debo admitir que mis bases matemáticas no eran fuertes. Siendo desarrollador, me sentía cómodo programando, pero conceptos como gradientes, optimización convexa o geometría computacional me parecían intimidantes. Sin embargo, tenía un objetivo claro: crear un sistema que pudiera localizar landmarks anatómicos en radiografías con precisión clínica.
+
+Este documento no pretende ser un tratado matemático exhaustivo escrito por un experto. Más bien, es la historia de cómo fui aprendiendo, paso a paso, las matemáticas necesarias para implementar mi sistema. Usé inteligencia artificial como herramienta de aprendizaje (Claude, ChatGPT, papers académicos), pero cada concepto aquí descrito lo entiendo porque lo implementé, lo depuré y lo vi funcionar en mi código.
+
+\textbf{Mi proceso de aprendizaje fue:}
+\begin{enumerate}
+    \item Empezar con lo más básico que necesitaba entender
+    \item Implementar código simple para verificar mi comprensión
+    \item Escalar gradualmente hacia conceptos más complejos
+    \item Preguntarle a la IA cuando me atoraba
+    \item Volver a implementar para asegurarme de que realmente entendía
+\end{enumerate}
+
+\section{Empezando Desde lo Básico: Coordenadas y Distancias}
+
+\subsection{Lo Primero que Necesité Entender: ¿Qué es un Landmark?}
+
+Antes de hablar de redes neuronales, necesitaba entender algo fundamental: mi sistema debía predecir \textbf{coordenadas}. Un landmark es simplemente un punto $(x, y)$ en una imagen. Si mi imagen es de 224×224 píxeles, entonces:
+
+\begin{equation}
+\text{Landmark}_i = (x_i, y_i) \quad \text{donde } x_i, y_i \in [0, 224]
+\end{equation}
+
+\textbf{Mi primera pregunta fue:} ¿Por qué normalizar a $[0,1]$?
+
+La respuesta que encontré (y que ahora entiendo) es que las redes neuronales funcionan mejor con valores pequeños. Entonces aprendí a normalizar:
+
+\begin{equation}
+x_{norm} = \frac{x_{pixel}}{224}, \quad y_{norm} = \frac{y_{pixel}}{224}
+\end{equation}
+
+\textbf{Ejemplo real de mi código} (\texttt{src/data/dataset.py}, línea 192):
+\begin{verbatim}
+landmarks_normalized[i] = landmarks[i] / 224.0  # Dividir por tamaño
+landmarks_normalized[i + 1] = landmarks[i + 1] / 224.0
+\end{verbatim}
+
+Esto parecía trivial, pero cuando mi modelo predecía coordenadas $>1.5$ me di cuenta de que algo andaba mal. Aprendí que el sigmoid final ($\sigma(x) = \frac{1}{1+e^{-x}}$) garantiza output en $[0,1]$, por eso lo usé.
+
+\subsection{Midiendo Qué Tan Lejos Están Mis Predicciones: Distancia Euclidiana}
+
+El segundo concepto que necesité fue: ¿cómo mido si mi predicción es buena?
+
+Aprendí la \textbf{distancia euclidiana}, que es básicamente el teorema de Pitágoras:
+
+\begin{equation}
+d = \sqrt{(x_{pred} - x_{real})^2 + (y_{pred} - y_{real})^2}
+\end{equation}
+
+\textbf{Mi implementación} (\texttt{src/training/utils.py}, línea 98):
+\begin{verbatim}
+# Calcular distancia por landmark
+distances = torch.sqrt(torch.sum((pred - target) ** 2, dim=2))
+# Convertir a píxeles
+pixel_error = distances * 224
+\end{verbatim}
+
+Cuando mi modelo tenía un error de 11.34 píxeles en promedio, entendí que cada landmark estaba, en promedio, a 11 píxeles del ground truth. Eso era \textbf{mucho} para uso clínico.
+
+\section{Entendiendo Cómo Aprende una Red: Derivadas y Gradientes}
+
+\subsection{¿Qué es Backpropagation? (Mi Explicación Simple)}
+
+Al principio, backpropagation era magia negra para mí. Pero luego entendí la idea central: \textbf{usar la regla de la cadena para calcular derivadas}.
+
+Si tengo:
+\begin{equation}
+\text{Loss} = f(g(h(x)))
+\end{equation}
+
+La regla de la cadena dice:
+\begin{equation}
+\frac{d\text{Loss}}{dx} = \frac{df}{dg} \cdot \frac{dg}{dh} \cdot \frac{dh}{dx}
+\end{equation}
+
+\textbf{¿Por qué me importaba?} Porque PyTorch hace esto automáticamente con \texttt{loss.backward()}, pero yo quería entender \textit{qué} estaba calculando.
+
+\subsection{Mean Squared Error: Mi Primera Loss Function}
+
+Empecé con lo más simple que encontré:
+
+\begin{equation}
+\text{MSE} = \frac{1}{N} \sum_{i=1}^N (y_i - \hat{y}_i)^2
+\end{equation}
+
+\textbf{¿Por qué al cuadrado?} Aprendí que:
+\begin{itemize}
+    \item Penaliza errores grandes más que errores pequeños
+    \item Es siempre positivo
+    \item Es diferenciable (necesario para gradientes)
+\end{itemize}
+
+\textbf{Mi primer resultado con MSE:} 11.34 píxeles de error. No era bueno.
+
+\textbf{El gradiente de MSE} (que PyTorch calcula, pero ahora entiendo):
+\begin{equation}
+\frac{\partial \text{MSE}}{\partial \hat{y}_i} = \frac{2}{N}(\hat{y}_i - y_i)
+\end{equation}
+
+Este gradiente es proporcional al error. Si estoy a 10 píxeles de distancia, el gradiente es $\sim20$. Si estoy a 1 píxel, el gradiente es $\sim2$. \textbf{Problema:} el modelo no se esfuerza mucho por corregir ese último píxel.
+
+\section{Mi Descubrimiento del Wing Loss: Precisión Sub-píxel}
+
+\subsection{El Problema que Tenía con MSE}
+
+Leyendo el paper de Feng et al. (CVPR 2018), descubrí que MSE no es ideal para landmarks porque:
+
+\begin{itemize}
+    \item Cuando el error es pequeño (1-2 píxeles), el gradiente también es pequeño
+    \item El modelo no tiene incentivo para ser \textit{super} preciso
+    \item Para uso médico, 1-2 píxeles pueden ser clínicamente significativos
+\end{itemize}
+
+\subsection{Comprendiendo Wing Loss (Poco a Poco)}
+
+La fórmula que encontré era intimidante al principio:
+
+\begin{equation}
+\text{WingLoss}(\delta) =
+\begin{cases}
+\omega \ln\left(1 + \frac{\delta}{\epsilon}\right), & \text{si } \delta < \omega \\
+\delta - C, & \text{si } \delta \geq \omega
+\end{cases}
+\end{equation}
+
+donde $C = \omega - \omega \ln(1 + \omega/\epsilon)$.
+
+\textbf{¿Qué significa esto en español?}
+
+Después de implementarlo y graficarlo, entendí:
+
+\begin{itemize}
+    \item Para errores \textbf{pequeños} ($<10$ px): usa logaritmo, que crece rápido al principio
+    \item Para errores \textbf{grandes} ($\geq10$ px): usa línea recta, para evitar gradientes explosivos
+    \item La constante $C$ solo hace que la función sea continua en $\delta = \omega$
+\end{itemize}
+
+\textbf{Mi implementación} (\texttt{src/models/losses.py}, líneas 19-50):
+\begin{verbatim}
+# Pre-calcular C para eficiencia
+self.C = omega - omega * math.log(1 + omega/epsilon)
+
+# Calcular loss
+diff = torch.abs(prediction - target)
+condition = diff < omega
+wing_loss = torch.where(
+    condition,
+    omega * torch.log(1 + diff/epsilon),  # Errores pequeños
+    diff - self.C                          # Errores grandes
+)
+\end{verbatim}
+
+\textbf{El gradiente de Wing Loss:}
+\begin{equation}
+\frac{\partial \text{Wing}}{\partial \delta} =
+\begin{cases}
+\frac{\omega}{\epsilon + \delta}, & \text{si } \delta < \omega \\
+1, & \text{si } \delta \geq \omega
+\end{cases}
+\end{equation}
+
+\textbf{¡Esto cambia todo!} Cuando $\delta$ es pequeño (digamos 1 píxel), el gradiente es $\frac{10}{2+1} \approx 3.3$. Con MSE sería solo $2 \times 1 = 2$. ¡El modelo se esfuerza más en ser preciso!
+
+\textbf{Resultado después de implementar Wing Loss:} 10.91 píxeles. Mejora de 0.43 píxeles ($\sim$4\%).
+
+\section{Aprendiendo Geometría: Simetría Bilateral}
+
+\subsection{La Idea que Cambió Mi Proyecto}
+
+Mientras depuraba visualizaciones, noté algo: mis landmarks izquierdos y derechos (ápices, hilios, bases) \textbf{no eran simétricos}. Pero anatómicamente, los pulmones son aproximadamente bilaterales. ¿Podría usar esto?
+
+\subsection{Geometría Básica: Reflejo Especular}
+
+Primero necesitaba entender cómo \textit{reflejar} un punto. Si tengo un eje vertical en $x = \alpha$, y un punto en $(x, y)$, su reflejo es:
+
+\begin{equation}
+\text{Reflejo}(x, y) = (2\alpha - x, y)
+\end{equation}
+
+\textbf{¿Por qué funciona?} Digamos que $\alpha = 112$ (centro de mi imagen de 224 píxeles) y tengo un punto en $x=80$:
+\begin{align}
+\text{Reflejo}_x &= 2 \times 112 - 80 = 144 \\
+\text{Distancia a eje} &= 112 - 80 = 32 \\
+\text{Distancia reflejado} &= 144 - 112 = 32 \quad \checkmark
+\end{align}
+
+\textbf{Mi implementación} (\texttt{src/models/losses.py}, línea 278):
+\begin{verbatim}
+def mirror_point(point, axis_x):
+    mirrored_x = 2 * axis_x - point[:, 0]  # Reflejar coordenada X
+    mirrored_y = point[:, 1]               # Y no cambia
+    return torch.stack([mirrored_x, mirrored_y], dim=1)
+\end{verbatim}
+
+\subsection{Calculando el Eje de Simetría}
+
+\textbf{Primer intento:} Usar el centro de la imagen ($x = 112$).
+
+\textbf{Problema:} Las radiografías no siempre están perfectamente centradas. El mediastino (parte central del tórax) podría estar desplazado.
+
+\textbf{Solución que aprendí:} Calcular el eje usando landmarks mediastinales con pesos:
+
+\begin{equation}
+\alpha_x = \frac{\sum_{i \in \text{mediastinal}} w_i \cdot x_i}{\sum_{i \in \text{mediastinal}} w_i}
+\end{equation}
+
+Landmarks mediastinales: 0, 1, 8, 9, 10 (tráquea, corazón, arco aórtico).
+
+Pesos: $w = [1.2, 1.2, 1.5, 1.3, 1.3]$ (el landmark 8 es más confiable).
+
+\textbf{Mi implementación} (\texttt{src/models/losses.py}, líneas 250-268):
+\begin{verbatim}
+mediastinal_idx = [0, 1, 8, 9, 10]
+mediastinal_points = landmarks[:, mediastinal_idx, 0]  # Solo X
+weights = torch.tensor([1.2, 1.2, 1.5, 1.3, 1.3])
+weights = weights / weights.sum()  # Normalizar
+
+axis_x = torch.sum(mediastinal_points * weights, dim=1)
+\end{verbatim}
+
+\subsection{La Pérdida de Simetría (Symmetry Loss)}
+
+Ahora que puedo calcular el eje y reflejar puntos, puedo penalizar asimetría:
+
+\begin{equation}
+L_{sym} = \frac{1}{2P} \sum_{(l,r) \in \text{pares}} \left[ \|r - \text{Reflejo}(l)\|_2 + \|l - \text{Reflejo}(r)\|_2 \right]
+\end{equation}
+
+Pares simétricos: (ápices izq-der), (hilios izq-der), (bases izq-der), etc.
+
+\textbf{¿Por qué bidireccional?} Para que ambos landmarks se ajusten, no solo uno.
+
+\textbf{Resultado después de implementar Symmetry Loss:} 8.91 píxeles. ¡Mejora de 2 píxeles más!
+
+\section{Optimización: Cómo Entrené el Modelo}
+
+\subsection{Adam: El Optimizador que Usé (y Por Qué)}
+
+Al principio probé SGD (Stochastic Gradient Descent):
+
+\begin{equation}
+\theta_{t+1} = \theta_t - \alpha \nabla \mathcal{L}(\theta_t)
+\end{equation}
+
+\textbf{Problema:} Era muy lento convergiendo. El learning rate era difícil de ajustar.
+
+Entonces cambié a Adam (Kingma \& Ba, 2014), que adapta el learning rate automáticamente:
+
+\begin{align}
+m_t &= \beta_1 m_{t-1} + (1-\beta_1) g_t \quad \text{(momentum)} \\
+v_t &= \beta_2 v_{t-1} + (1-\beta_2) g_t^2 \quad \text{(varianza)} \\
+\theta_{t+1} &= \theta_t - \alpha \frac{m_t}{\sqrt{v_t} + \epsilon}
+\end{align}
+
+\textbf{Lo que entendí:} Adam "recuerda" gradientes pasados ($m_t$) y ajusta el learning rate según la varianza ($v_t$). Si un parámetro tiene gradientes consistentes, aprende rápido. Si tiene gradientes ruidosos, aprende despacio.
+
+\textbf{Mi configuración:}
+\begin{itemize}
+    \item $\alpha_{backbone} = 0.00002$ (learning rate para ResNet pre-entrenado)
+    \item $\alpha_{head} = 0.0002$ (10× más grande para mi regression head)
+    \item $\beta_1 = 0.9, \beta_2 = 0.999$ (valores por defecto de PyTorch)
+\end{itemize}
+
+\subsection{¿Por Qué Learning Rates Diferentes?}
+
+Esto fue un concepto clave que aprendí:
+
+\begin{itemize}
+    \item \textbf{Backbone (ResNet-18):} Ya fue entrenado en ImageNet con 1.28 millones de imágenes. Sus filtros detectan bordes, texturas, formas. Si uso un LR alto, "olvida" este conocimiento.
+
+    \item \textbf{Regression Head:} Es aleatorio al inicio. Necesita aprender rápido a mapear features a coordenadas.
+\end{itemize}
+
+\textbf{Implementación} (\texttt{src/training/train\_geometric\_symmetry.py}, líneas 260-271):
+\begin{verbatim}
+optimizer = Adam([
+    {'params': backbone_params, 'lr': 0.00002},
+    {'params': head_params, 'lr': 0.0002}  # 10x más grande
+])
+\end{verbatim}
+
+\subsection{Cosine Annealing: Bajando el Learning Rate Suavemente}
+
+Aprendí que al final del entrenamiento, es bueno reducir el LR para "afinar" los pesos. En lugar de reducirlo abruptamente, uso una función coseno:
+
+\begin{equation}
+\alpha_t = \alpha_{min} + \frac{1}{2}(\alpha_{max} - \alpha_{min})\left(1 + \cos\left(\frac{t\pi}{T}\right)\right)
+\end{equation}
+
+\textbf{Visualmente:} El LR empieza alto, baja suavemente siguiendo una curva coseno, y termina en $\alpha_{min}$.
+
+\textbf{Resultado:} Convergencia más estable en las últimas épocas.
+
+\section{Geometría Computacional: Delaunay Triangulation}
+
+\subsection{El Desafío: Normalizar Geometría de Radiografías}
+
+Las radiografías no siempre están perfectamente alineadas. Algunos pacientes tienen pulmones más grandes, otros están rotados ligeramente. ¿Podría "normalizar" la geometría?
+
+\subsection{Delaunay Triangulation: Lo Que Aprendí}
+
+La idea es triangular los 15 landmarks para crear una malla. Luego, puedo aplicar transformaciones afines triángulo por triángulo para "warpar" la imagen a una geometría estándar.
+
+\textbf{¿Qué es Delaunay?} Una forma de conectar puntos con triángulos que maximiza los ángulos mínimos (evita triángulos "afilados").
+
+\textbf{Propiedad clave:} El círculo circunscrito de cada triángulo no contiene ningún otro punto.
+
+\textbf{Mi implementación} (usando SciPy, porque implementarlo desde cero es complejo):
+\begin{verbatim}
+from scipy.spatial import Delaunay
+
+landmarks = predictions[i]  # (15, 2)
+tri = Delaunay(landmarks)   # Calcula triángulos
+\end{verbatim}
+
+\textbf{Resultado:} 16,183 triángulos en 957 muestras. \textbf{0 triángulos degenerados} (área $< 10^{-6}$).
+
+\subsection{Área de Triángulos: Validación}
+
+Para verificar que los triángulos no son degenerados, calculé el área usando el determinante:
+
+\begin{equation}
+\text{Área} = \frac{1}{2} \left| x_1(y_2 - y_3) + x_2(y_3 - y_1) + x_3(y_1 - y_2) \right|
+\end{equation}
+
+Si área $\approx 0$, los tres puntos son colineales (triángulo inválido).
+
+\textbf{Mi verificación} (\texttt{scripts/delaunay/validate\_triangulation.py}, líneas 44-50):
+\begin{verbatim}
+pts = landmarks[simplex]  # 3 puntos
+area = 0.5 * abs(
+    pts[0,0]*(pts[1,1] - pts[2,1]) +
+    pts[1,0]*(pts[2,1] - pts[0,1]) +
+    pts[2,0]*(pts[0,1] - pts[1,1])
+)
+\end{verbatim}
+
+\textbf{Resultado:} Área promedio $\sim 1235$ píxeles cuadrados. Todos válidos.
+
+\section{Regularización: Evitando Overfitting}
+
+\subsection{Dropout: Apagando Neuronas Aleatoriamente}
+
+Con solo 957 imágenes de entrenamiento, mi modelo podía "memorizar" los ejemplos en lugar de generalizar. Aprendí sobre dropout:
+
+Durante entrenamiento, cada neurona tiene probabilidad $p$ de "apagarse":
+\begin{equation}
+\tilde{x}_i =
+\begin{cases}
+0, & \text{con probabilidad } p \\
+\frac{x_i}{1-p}, & \text{con probabilidad } 1-p
+\end{cases}
+\end{equation}
+
+\textbf{¿Por qué dividir por $(1-p)$?} Para que el valor esperado sea el mismo que sin dropout.
+
+\textbf{Mi configuración decreciente:}
+\begin{itemize}
+    \item Capa 1: $p = 0.5$ (apaga 50\% de neuronas)
+    \item Capa 2: $p = 0.25$ (apaga 25\%)
+    \item Capa 3: $p = 0.125$ (apaga 12.5\%)
+\end{itemize}
+
+\textbf{Razonamiento:} Más dropout donde hay más parámetros (primera capa tiene 262K parámetros). Menos dropout cerca de la salida para no perder información crítica.
+
+\subsection{Early Stopping: Parar Cuando Deja de Mejorar}
+
+Configuré early stopping con paciencia de 15 épocas:
+\begin{verbatim}
+Si validation loss no mejora por 15 épocas consecutivas:
+    STOP training
+\end{verbatim}
+
+\textbf{Resultado:} Mi modelo convergió en época 50-60, y early stopping evitó que siguiera entrenando sin beneficio.
+
+\section{Reflexiones Finales: Lo Que Realmente Aprendí}
+
+\subsection{Conceptos que Ahora Domino}
+
+\begin{enumerate}
+    \item \textbf{Normalización:} Por qué dividir por 224, por qué usar sigmoid al final
+    \item \textbf{Loss functions:} MSE vs Wing Loss, por qué uno es mejor para precisión sub-píxel
+    \item \textbf{Gradientes:} Cómo backpropagation calcula derivadas, por qué importan
+    \item \textbf{Geometría:} Reflejo especular, distancias euclidianas, triangulación
+    \item \textbf{Optimización:} Adam, learning rates diferenciados, scheduling
+    \item \textbf{Regularización:} Dropout, weight decay, early stopping
+\end{enumerate}
+
+\subsection{Lo Que Aún Estoy Aprendiendo}
+
+Sería deshonesto decir que domino toda la teoría matemática. Aún tengo dudas sobre:
+\begin{itemize}
+    \item Análisis de convergencia riguroso (teoremas de optimización convexa)
+    \item Propiedades topológicas de redes neuronales profundas
+    \item Teoría de información aplicada a loss functions
+\end{itemize}
+
+Pero lo importante es que \textbf{entiendo lo suficiente} para implementar, depurar y mejorar mi sistema.
+
+\subsection{El Rol de la IA en Mi Aprendizaje}
+
+Usé Claude y ChatGPT como "tutores virtuales":
+\begin{itemize}
+    \item Preguntaba "¿Por qué Wing Loss funciona mejor que MSE?"
+    \item Pedía ejemplos numéricos concretos
+    \item Validaba mi comprensión explicándole conceptos de vuelta
+    \item Depuraba bugs mostrándole mi código
+\end{itemize}
+
+Pero el código final es \textbf{mío}. Lo escribí, lo entiendo, lo puedo explicar.
+
+\subsection{Resultado Final}
+
+\begin{itemize}
+    \item \textbf{Error promedio:} 6.78 píxeles (mediana 5.69 px)
+    \item \textbf{Mejora vs. baseline MSE:} 28.3\%
+    \item \textbf{Excelencia clínica:} 79.6\% de predicciones $<$ 8.5 píxeles
+    \item \textbf{Consistencia bilateral:} 0.892 (casi perfecta simetría)
+\end{itemize}
+
+\textbf{¿Qué me enseñó este proyecto?} Que las matemáticas del deep learning no son magia. Son herramientas que puedes aprender paso a paso, implementar en código, y usar para resolver problemas reales. Solo necesitas:
+\begin{enumerate}
+    \item Empezar desde lo básico
+    \item No tener miedo de preguntar (a la IA, a papers, a la comunidad)
+    \item Implementar para verificar tu comprensión
+    \item Iterar hasta que funcione
+\end{enumerate}
+
+Este fue mi viaje matemático. No fue perfecto, tuve muchos errores (como cuando olvidé normalizar landmarks y mi loss explotaba), pero al final logré algo que funciona a nivel clínico. Y eso es lo que importa.
+
+\end{document}

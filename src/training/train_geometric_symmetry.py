@@ -411,9 +411,17 @@ class GeometricSymmetryTrainer:
             **geometric_metrics
         }
 
-        # Agregar alias para compatibility
+        # Agregar alias para compatibility y asegurar que existe
         if 'pixel_error_mean' in geometric_metrics:
             val_metrics['val_pixel_error_mean'] = geometric_metrics['pixel_error_mean']
+        elif 'pixel_error_mean' not in val_metrics:
+            # Calcular manualmente si no está disponible
+            pred_reshaped = all_predictions.view(-1, 15, 2)
+            target_reshaped = all_targets.view(-1, 15, 2)
+            distances = torch.norm(pred_reshaped - target_reshaped, dim=2)
+            pixel_distances = distances * 224  # Convert to pixels
+            val_metrics['val_pixel_error_mean'] = torch.mean(pixel_distances).item()
+            val_metrics['pixel_error_mean'] = val_metrics['val_pixel_error_mean']
 
         return val_metrics
 
@@ -463,7 +471,8 @@ class GeometricSymmetryTrainer:
                 if self.scheduler:
                     self.scheduler.step()
 
-                epoch_time = epoch_timer.stop()
+                epoch_timer.stop()
+                epoch_time = epoch_timer.elapsed()
 
                 # Logging
                 all_metrics = {**train_metrics, **val_metrics}
@@ -478,7 +487,7 @@ class GeometricSymmetryTrainer:
                 # Guardar mejor modelo
                 if val_metrics['val_loss'] < best_val_loss:
                     best_val_loss = val_metrics['val_loss']
-                    best_pixel_error = val_metrics['val_pixel_error_mean']
+                    best_pixel_error = val_metrics.get('val_pixel_error_mean', val_metrics.get('pixel_error_mean', float('inf')))
                     best_epoch = epoch
 
                     # Guardar checkpoint
@@ -505,8 +514,10 @@ class GeometricSymmetryTrainer:
                 print(f"\nÉpoca {epoch}/{epochs} - {epoch_time:.1f}s")
                 print(f"  Train Loss: {train_metrics['train_loss']:.4f} | Val Loss: {val_metrics['val_loss']:.4f}")
                 print(f"  Wing Loss: {train_metrics['train_wing_loss']:.4f} | Symmetry Loss: {train_metrics['train_symmetry_loss']:.4f}")
-                print(f"  Pixel Error: {val_metrics['val_pixel_error_mean']:.2f}px | Best: {best_pixel_error:.2f}px (epoch {best_epoch})")
-                print(f"  Symmetry Consistency: {val_metrics.get('val_symmetry_consistency', 0):.3f}")
+
+                pixel_error = val_metrics.get('val_pixel_error_mean', val_metrics.get('pixel_error_mean', 0))
+                print(f"  Pixel Error: {pixel_error:.2f}px | Best: {best_pixel_error:.2f}px (epoch {best_epoch})")
+                print(f"  Symmetry Consistency: {val_metrics.get('symmetry_consistency', val_metrics.get('val_symmetry_consistency', 0)):.3f}")
 
         except KeyboardInterrupt:
             print("\n⚠️ Entrenamiento interrumpido por usuario")

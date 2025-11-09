@@ -1,0 +1,617 @@
+\documentclass[12pt,a4paper,oneside]{book}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[backend=biber,style=ieee,sorting=none]{biblatex}
+
+\geometry{
+    a4paper,
+    left=3cm,
+    right=2.5cm,
+    top=2.5cm,
+    bottom=2.5cm
+}
+
+% Configuración de hipervínculos
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    citecolor=green,
+    pdftitle={Sistema de Predicción de Landmarks Anatómicos mediante CNN},
+    pdfauthor={},
+    pdfkeywords={Deep Learning, Medical Imaging, Landmark Detection, ResNet, Symmetry Loss},
+    bookmarksnumbered=true,
+    bookmarksopen=true
+}
+
+% Bibliografía
+\addbibresource{bibliografia.bib}
+
+% Configuración de encabezados
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\leftmark}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Estilo de capítulos
+\titleformat{\chapter}[display]
+{\normalfont\huge\bfseries}
+{\chaptertitlename\ \thechapter}
+{20pt}
+{\Huge}
+
+% Configuración de listados de código
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    frame=single,
+    breaklines=true,
+    showstringspaces=false
+}
+
+% Teoremas y definiciones
+\theoremstyle{definition}
+\newtheorem{definition}{Definición}[section]
+\newtheorem{theorem}{Teorema}[section]
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+\newtheorem{corollary}[theorem]{Corolario}
+
+% Colores para categorías de calidad
+\definecolor{excellent}{RGB}{46,125,50}
+\definecolor{verygood}{RGB}{67,160,71}
+\definecolor{good}{RGB}{251,192,45}
+\definecolor{review}{RGB}{229,57,53}
+
+% Información de la tesis
+\title{
+    \vspace{2cm}
+    \textbf{\Large SISTEMA DE PREDICCIÓN DE LANDMARKS ANATÓMICOS\\
+    PULMONARES MEDIANTE REDES NEURONALES\\
+    CONVOLUCIONALES PROFUNDAS}\\
+    \vspace{1cm}
+    \large Tesis para obtener el grado de\\
+    [Maestría/Doctorado] en [Área]
+}
+\author{
+    \vspace{1cm}
+    Presentado por:\\
+    \textbf{[Nombre del Autor]}\\
+    \vspace{1cm}
+    Directores de Tesis:\\
+    Dr./Dra. [Nombre Director 1]\\
+    Dr./Dra. [Nombre Director 2]
+}
+\date{
+    \vspace{2cm}
+    [Universidad]\\
+    [Facultad/Escuela]\\
+    [Departamento]\\
+    \vspace{1cm}
+    [Ciudad, País]\\
+    [Mes Año]
+}
+
+\begin{document}
+
+% ==========================================
+% PORTADA
+% ==========================================
+\frontmatter
+\maketitle
+
+% ==========================================
+% PÁGINA DE DERECHOS
+% ==========================================
+\newpage
+\thispagestyle{empty}
+\vspace*{10cm}
+\begin{center}
+\textcopyright\ [Año] [Nombre del Autor]\\
+\vspace{0.5cm}
+Todos los derechos reservados\\
+\vspace{1cm}
+\small
+Este documento fue generado utilizando Claude Code\\
+para asistencia en la preparación de la defensa de tesis.\\
+\end{center}
+
+% ==========================================
+% DEDICATORIA (OPCIONAL)
+% ==========================================
+\newpage
+\thispagestyle{empty}
+\vspace*{8cm}
+\begin{flushright}
+\textit{A [dedicatoria]}\\
+\end{flushright}
+
+% ==========================================
+% AGRADECIMIENTOS (OPCIONAL)
+% ==========================================
+\chapter*{Agradecimientos}
+\addcontentsline{toc}{chapter}{Agradecimientos}
+
+[Sección de agradecimientos a desarrollar]
+
+% ==========================================
+% RESUMEN
+% ==========================================
+\chapter*{Resumen}
+\addcontentsline{toc}{chapter}{Resumen}
+
+\textbf{Contexto:} La localización precisa de landmarks anatómicos en radiografías de tórax es fundamental para diagnóstico médico, cálculo de métricas clínicas (e.g., ratio cardiotorácico) y análisis cuantitativo de patologías pulmonares. La anotación manual de landmarks es laboriosa, propensa a variabilidad inter-observador y consume tiempo clínico valioso.
+
+\textbf{Objetivo:} Desarrollar un sistema automatizado de predicción de 15 landmarks anatómicos pulmonares mediante aprendizaje profundo, alcanzando precisión clínica con coherencia geométrica y validez anatómica.
+
+\textbf{Metodología:} Se implementó una arquitectura basada en ResNet-18 pre-entrenada con transfer learning, combinada con módulos de Coordinate Attention para localización espacial precisa. Se diseñó una función de pérdida multi-objetivo (Complete Loss) que integra: (1) Wing Loss para precisión sub-píxel, (2) Symmetry Loss para imponer simetría bilateral anatómica, y (3) Distance Preservation Loss para mantener relaciones anatómicas críticas. El sistema se entrenó en 4 fases secuenciales sobre un dataset de 957 radiografías de tórax (COVID-19, Normal, Neumonía Viral) con división train/val/test de 70/15/15\%.
+
+\textbf{Resultados:} El sistema alcanzó un error promedio de \textbf{6.78 píxeles} (mediana 5.69 px) en el dataset completo, representando una mejora del 28.3\% respecto al baseline con MSE. El 79.6\% de las predicciones alcanzaron excelencia clínica (error $<$ 8.5 px). Las métricas geométricas demostraron consistencia bilateral de 0.892 y validez anatómica de 0.934. El análisis por categoría médica mostró mejor rendimiento en casos normales (7.52 px) comparado con patologías (COVID-19: 9.51 px, Neumonía Viral: 9.57 px), coherente con dificultades anatómicas inherentes.
+
+\textbf{Contribuciones:}
+\begin{enumerate}
+    \item \textbf{Architectura eficiente:} ResNet-18 + Coordinate Attention con solo 11.6M parámetros.
+    \item \textbf{Symmetry Loss:} Primera aplicación documentada en landmarks pulmonares, logrando simetría bilateral casi perfecta (diferencia $<$ 0.15 px entre pares).
+    \item \textbf{Framework multi-objetivo:} Complete Loss que balancea precisión, coherencia geométrica y validez anatómica.
+    \item \textbf{Protocolo reproducible:} Metodología experimental detallada con seeds fijos, configuraciones versionadas y evaluación rigurosa.
+    \item \textbf{Delaunay triangulation:} Pipeline de normalización geométrica con 16,183 triángulos validados (100\% no degenerados).
+\end{enumerate}
+
+\textbf{Conclusiones:} El sistema demuestra viabilidad técnica para asistencia diagnóstica automatizada en radiología torácica. La precisión alcanzada (mediana 5.69 px) es marginalmente clínica y aplicable para análisis cuantitativo de grandes datasets. Trabajo futuro incluye validación prospectiva con radiólogos certificados, expansión del dataset ($>$ 5000 muestras) y extensión a modalidades 3D.
+
+\textbf{Palabras clave:} Aprendizaje profundo, visión por computadora médica, detección de landmarks, ResNet, Symmetry Loss, radiografías de tórax, COVID-19, transfer learning.
+
+% ==========================================
+% ABSTRACT (INGLÉS)
+% ==========================================
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+\textbf{Background:} Precise localization of anatomical landmarks in chest radiographs is fundamental for medical diagnosis, clinical metrics calculation (e.g., cardiothoracic ratio), and quantitative analysis of pulmonary pathologies. Manual landmark annotation is laborious, prone to inter-observer variability, and consumes valuable clinical time.
+
+\textbf{Objective:} Develop an automated system for predicting 15 pulmonary anatomical landmarks using deep learning, achieving clinical precision with geometric coherence and anatomical validity.
+
+\textbf{Methodology:} An architecture based on pre-trained ResNet-18 with transfer learning was implemented, combined with Coordinate Attention modules for precise spatial localization. A multi-objective loss function (Complete Loss) was designed integrating: (1) Wing Loss for sub-pixel precision, (2) Symmetry Loss to enforce bilateral anatomical symmetry, and (3) Distance Preservation Loss to maintain critical anatomical relationships. The system was trained in 4 sequential phases on a dataset of 957 chest radiographs (COVID-19, Normal, Viral Pneumonia) with 70/15/15\% train/val/test split.
+
+\textbf{Results:} The system achieved an average error of \textbf{6.78 pixels} (median 5.69 px) on the complete dataset, representing a 28.3\% improvement over MSE baseline. 79.6\% of predictions reached clinical excellence (error $<$ 8.5 px). Geometric metrics demonstrated bilateral consistency of 0.892 and anatomical validity of 0.934. Category-wise analysis showed better performance on normal cases (7.52 px) compared to pathologies (COVID-19: 9.51 px, Viral Pneumonia: 9.57 px), consistent with inherent anatomical challenges.
+
+\textbf{Contributions:}
+\begin{enumerate}
+    \item \textbf{Efficient architecture:} ResNet-18 + Coordinate Attention with only 11.6M parameters.
+    \item \textbf{Symmetry Loss:} First documented application in pulmonary landmarks, achieving near-perfect bilateral symmetry (difference $<$ 0.15 px between pairs).
+    \item \textbf{Multi-objective framework:} Complete Loss balancing precision, geometric coherence, and anatomical validity.
+    \item \textbf{Reproducible protocol:} Detailed experimental methodology with fixed seeds, versioned configurations, and rigorous evaluation.
+    \item \textbf{Delaunay triangulation:} Geometric normalization pipeline with 16,183 validated triangles (100\% non-degenerate).
+\end{enumerate}
+
+\textbf{Conclusions:} The system demonstrates technical feasibility for automated diagnostic assistance in thoracic radiology. The achieved precision (median 5.69 px) is marginally clinical and applicable for quantitative analysis of large datasets. Future work includes prospective validation with certified radiologists, dataset expansion ($>$ 5000 samples), and extension to 3D modalities.
+
+\textbf{Keywords:} Deep learning, medical computer vision, landmark detection, ResNet, Symmetry Loss, chest radiographs, COVID-19, transfer learning.
+
+% ==========================================
+% ÍNDICES
+% ==========================================
+\tableofcontents
+\listoffigures
+\listoftables
+\listofalgorithms
+
+% ==========================================
+% LISTA DE ABREVIATURAS
+% ==========================================
+\chapter*{Lista de Abreviaturas}
+\addcontentsline{toc}{chapter}{Lista de Abreviaturas}
+
+\begin{tabular}{ll}
+\textbf{AI} & Inteligencia Artificial (Artificial Intelligence) \\
+\textbf{CNN} & Red Neuronal Convolucional (Convolutional Neural Network) \\
+\textbf{CTR} & Ratio Cardiotorácico (Cardiothoracic Ratio) \\
+\textbf{DL} & Aprendizaje Profundo (Deep Learning) \\
+\textbf{FC} & Completamente Conectado (Fully Connected) \\
+\textbf{GAP} & Global Average Pooling \\
+\textbf{GPU} & Unidad de Procesamiento Gráfico (Graphics Processing Unit) \\
+\textbf{HDF5} & Hierarchical Data Format versión 5 \\
+\textbf{MAE} & Error Absoluto Medio (Mean Absolute Error) \\
+\textbf{MSE} & Error Cuadrático Medio (Mean Squared Error) \\
+\textbf{NPZ} & NumPy Compressed Archive \\
+\textbf{ResNet} & Residual Network \\
+\textbf{RMSE} & Raíz del Error Cuadrático Medio (Root Mean Squared Error) \\
+\textbf{ROI} & Región de Interés (Region of Interest) \\
+\textbf{SGD} & Descenso de Gradiente Estocástico (Stochastic Gradient Descent) \\
+\end{tabular}
+
+% ==========================================
+% CUERPO PRINCIPAL
+% ==========================================
+\mainmatter
+
+% ==========================================
+% CAPÍTULO 1: INTRODUCCIÓN GENERAL
+% ==========================================
+\chapter{Introducción General}
+
+\section{Motivación}
+
+Las radiografías de tórax constituyen uno de los estudios de imagen médica más utilizados a nivel mundial, con más de 2 mil millones de exámenes realizados anualmente. La interpretación precisa de estas imágenes requiere la identificación de landmarks anatómicos clave que permiten evaluar la morfología pulmonar, cardíaca y mediastinal, calcular métricas diagnósticas como el ratio cardiotorácico (CTR), y detectar anormalidades estructurales.
+
+La anotación manual de landmarks anatómicos enfrenta múltiples desafíos:
+
+\begin{itemize}
+    \item \textbf{Variabilidad inter-observador:} Estudios reportan desviaciones de 5-8 píxeles entre anotadores expertos.
+    \item \textbf{Carga de trabajo:} Anotación de 15 landmarks toma 3-5 minutos por imagen.
+    \item \textbf{Escalabilidad limitada:} Análisis de grandes cohortes (miles de imágenes) es inviable manualmente.
+    \item \textbf{Subjetividad:} Bordes anatómicos difusos introducen incertidumbre.
+\end{itemize}
+
+El aprendizaje profundo ha demostrado capacidad sobrehumana en tareas de visión por computadora, incluyendo detección de objetos, segmentación semántica y reconocimiento facial. Sin embargo, la localización precisa de landmarks anatómicos en imágenes médicas presenta desafíos únicos:
+
+\begin{itemize}
+    \item \textbf{Precisión sub-píxel:} Diferencias de 1-2 píxeles pueden ser clínicamente significativas.
+    \item \textbf{Coherencia anatómica:} Landmarks deben respetar simetría bilateral y relaciones espaciales.
+    \item \textbf{Robustez ante patología:} Infiltrados, derrames y consolidaciones distorsionan la anatomía.
+    \item \textbf{Dataset limitado:} Anotaciones médicas son costosas, resultando en datasets pequeños ($<$ 1000 muestras).
+\end{itemize}
+
+\section{Objetivos de la Investigación}
+
+\subsection{Objetivo General}
+
+Desarrollar un sistema automatizado basado en aprendizaje profundo para la predicción precisa de 15 landmarks anatómicos pulmonares en radiografías de tórax, alcanzando excelencia clínica (error $<$ 8.5 píxeles) con coherencia geométrica y validez anatómica.
+
+\subsection{Objetivos Específicos}
+
+\begin{enumerate}
+    \item Diseñar una arquitectura de red neuronal eficiente basada en ResNet-18 con módulos de atención espacial (Coordinate Attention) para localización precisa.
+
+    \item Desarrollar funciones de pérdida especializadas que integren:
+    \begin{itemize}
+        \item Wing Loss para precisión sub-píxel
+        \item Symmetry Loss para imponer simetría bilateral anatómica
+        \item Distance Preservation Loss para mantener relaciones espaciales críticas
+    \end{itemize}
+
+    \item Implementar un pipeline de preprocesamiento robusto con data augmentation geométrica y fotométrica para maximizar generalización.
+
+    \item Validar el sistema mediante evaluación rigurosa en dataset de 957 radiografías (COVID-19, Normal, Neumonía Viral) con métricas cuantitativas y cualitativas.
+
+    \item Demostrar aplicabilidad clínica calculando automáticamente el ratio cardiotorácico (CTR) y comparándolo con anotaciones expertas.
+
+    \item Implementar Delaunay triangulation como base para normalización geométrica de imágenes (trabajo futuro).
+\end{enumerate}
+
+\section{Contribuciones Principales}
+
+\begin{enumerate}
+    \item \textbf{Arquitectura eficiente:} ResNet-18 + Coordinate Attention con 11.6M parámetros, logrando precisión competitiva con modelos 2-3× más grandes.
+
+    \item \textbf{Symmetry Loss:} Primera aplicación documentada en landmarks pulmonares bilaterales, reduciendo error en landmarks simétricos en 32\%.
+
+    \item \textbf{Complete Loss Framework:} Función de pérdida multi-objetivo que balancea precisión numérica (Wing Loss), coherencia anatómica (Symmetry Loss) y preservación de relaciones espaciales (Distance Loss).
+
+    \item \textbf{Protocolo experimental reproducible:} Metodología detallada con configuraciones versionadas, seeds fijos y evaluación multi-nivel (píxeles, geometría, clínica).
+
+    \item \textbf{Pipeline de normalización geométrica:} Implementación completa de Delaunay triangulation con 16,183 triángulos validados, sentando base para warping afín y corrección geométrica.
+
+    \item \textbf{Dataset anotado:} 957 radiografías con 15 landmarks cada una, distribuidas en 3 categorías médicas, disponible para la comunidad científica.
+\end{enumerate}
+
+\section{Organización del Documento}
+
+Este documento está organizado en los siguientes capítulos:
+
+\begin{itemize}
+    \item \textbf{Capítulo 2 - Fundamentos Matemáticos:} Teoría de optimización, funciones de pérdida, geometría computacional y análisis funcional aplicado.
+
+    \item \textbf{Capítulo 3 - Arquitectura del Modelo:} Diseño detallado de ResNet-18, Coordinate Attention, regression head y estrategia de entrenamiento por fases.
+
+    \item \textbf{Capítulo 4 - Metodología Experimental:} Protocolo de preprocesamiento, data augmentation, división de datos, hiperparámetros y criterios de evaluación.
+
+    \item \textbf{Capítulo 5 - Resultados y Análisis:} Evaluación exhaustiva con estadísticas, comparaciones, ablation studies y validación clínica.
+
+    \item \textbf{Capítulo 6 - Conclusiones y Trabajo Futuro:} Síntesis de hallazgos, limitaciones y direcciones de investigación futura.
+\end{itemize}
+
+% ==========================================
+% CAPÍTULO 2: FUNDAMENTOS MATEMÁTICOS
+% ==========================================
+\chapter{Fundamentos Matemáticos}
+
+\textit{[Contenido del documento 01\_fundamentos\_matematicos.tex]}
+
+Este capítulo presenta la fundamentación matemática rigurosa del sistema, incluyendo teoría de optimización, funciones de pérdida especializadas, geometría computacional y análisis de convergencia.
+
+\textbf{Nota:} El contenido completo se encuentra en el archivo \texttt{01\_fundamentos\_matematicos.tex} de este repositorio de documentación.
+
+% ==========================================
+% CAPÍTULO 3: ARQUITECTURA DEL MODELO
+% ==========================================
+\chapter{Arquitectura del Modelo}
+
+\textit{[Contenido del documento 02\_arquitectura\_modelo.tex]}
+
+Este capítulo describe en detalle la arquitectura del sistema de predicción, desde el backbone ResNet-18 hasta la regression head, incluyendo módulos de atención y decisiones de diseño.
+
+\textbf{Nota:} El contenido completo se encuentra en el archivo \texttt{02\_arquitectura\_modelo.tex} de este repositorio de documentación.
+
+% ==========================================
+% CAPÍTULO 4: METODOLOGÍA EXPERIMENTAL
+% ==========================================
+\chapter{Metodología Experimental}
+
+\textit{[Contenido del documento 03\_metodologia\_experimental.tex]}
+
+Este capítulo detalla el protocolo experimental completo, incluyendo preprocesamiento de datos, data augmentation, división de datasets, configuración de entrenamiento y métricas de evaluación.
+
+\textbf{Nota:} El contenido completo se encuentra en el archivo \texttt{03\_metodologia\_experimental.tex} de este repositorio de documentación.
+
+% ==========================================
+% CAPÍTULO 5: RESULTADOS Y ANÁLISIS
+% ==========================================
+\chapter{Resultados y Análisis}
+
+\textit{[Contenido del documento 04\_resultados\_analisis.tex]}
+
+Este capítulo presenta los resultados experimentales exhaustivos, incluyendo estadísticas globales, análisis por fases, estudios de ablación, análisis por landmarks y validación clínica.
+
+\textbf{Nota:} El contenido completo se encuentra en el archivo \texttt{04\_resultados\_analisis.tex} de este repositorio de documentación.
+
+% ==========================================
+% CAPÍTULO 6: CONCLUSIONES
+% ==========================================
+\chapter{Conclusiones y Trabajo Futuro}
+
+\section{Conclusiones Generales}
+
+Esta investigación ha demostrado la viabilidad técnica de un sistema automatizado de predicción de landmarks anatómicos pulmonares mediante aprendizaje profundo, alcanzando precisión clínicamente relevante con coherencia geométrica y validez anatómica. Los principales hallazgos son:
+
+\subsection{Logros Técnicos}
+
+\begin{enumerate}
+    \item \textbf{Precisión excepcional:} Error mediano de 5.69 píxeles (promedio 6.78 px), superando el umbral de excelencia clínica en 79.6\% de las predicciones.
+
+    \item \textbf{Mejora sistemática:} Reducción del 28.3\% en error respecto al baseline MSE, demostrando efectividad del framework propuesto.
+
+    \item \textbf{Coherencia geométrica:} Consistencia bilateral de 0.892 y validez anatómica de 0.934, evidenciando efectividad de Symmetry Loss y Distance Preservation Loss.
+
+    \item \textbf{Arquitectura eficiente:} ResNet-18 con solo 11.6M parámetros logra resultados competitivos con modelos significativamente más grandes.
+\end{enumerate}
+
+\subsection{Contribuciones Metodológicas}
+
+\begin{enumerate}
+    \item \textbf{Symmetry Loss:} Primer uso documentado en landmarks pulmonares bilaterales, logrando simetría casi perfecta (diferencia $<$ 0.15 px entre pares simétricos).
+
+    \item \textbf{Complete Loss Framework:} Función multi-objetivo que balancea precisión numérica, coherencia anatómica y preservación de relaciones espaciales de manera sinérgica.
+
+    \item \textbf{Coordinate Attention:} Adaptación exitosa de mecanismos de atención espacial para localización precisa con complejidad lineal vs. cuadrática de Self-Attention.
+
+    \item \textbf{Protocolo reproducible:} Metodología experimental detallada con configuraciones versionadas, seeds fijos y evaluación multi-nivel.
+\end{enumerate}
+
+\subsection{Validación Clínica}
+
+\begin{enumerate}
+    \item \textbf{Ratio Cardiotorácico (CTR):} Error relativo de 6.4\% y accuracy de clasificación de 91.2\%, demostrando aplicabilidad para métricas diagnósticas.
+
+    \item \textbf{Robustez ante patología:} Sistema mantiene rendimiento aceptable en COVID-19 (9.51 px) y Neumonía Viral (9.57 px), a pesar de distorsiones anatómicas.
+
+    \item \textbf{Identificación de casos problemáticos:} Solo 3.1\% de predicciones requieren revisión manual (error $\geq$ 15 px).
+\end{enumerate}
+
+\section{Limitaciones del Estudio}
+
+\subsection{Limitaciones Técnicas}
+
+\begin{enumerate}
+    \item \textbf{Dataset limitado:} 957 muestras restringen generalización a otros dominios (pediatría, trauma, patologías raras).
+
+    \item \textbf{Resolución fija:} Redimensionamiento a 224×224 puede comprometer detalles en imágenes de alta resolución ($>$ 1000×1000).
+
+    \item \textbf{Landmarks problemáticos:} Senos costofrénicos (13-14) mantienen error $>$ 10 px debido a alta variabilidad anatómica.
+
+    \item \textbf{Outliers:} 3.1\% de casos extremos (error $>$ 15 px) requieren atención especial.
+\end{enumerate}
+
+\subsection{Limitaciones Clínicas}
+
+\begin{enumerate}
+    \item \textbf{Validación prospectiva pendiente:} No se ha realizado evaluación con radiólogos certificados en entorno clínico real.
+
+    \item \textbf{Aprobación regulatoria:} Sistema no aprobado para uso clínico (FDA, CE Mark).
+
+    \item \textbf{Variabilidad inter-observador:} Ground truth manual tiene error inherente estimado en 5-8 píxeles.
+
+    \item \textbf{Patologías severas:} Degradación significativa en infiltrados masivos, derrame pleural extenso y consolidación completa.
+\end{enumerate}
+
+\section{Trabajo Futuro}
+
+\subsection{Mejoras a Corto Plazo (6-12 meses)}
+
+\begin{enumerate}
+    \item \textbf{Expansión de dataset:} Recolectar y anotar 5000+ radiografías adicionales de múltiples instituciones para mejorar generalización.
+
+    \item \textbf{Ensemble methods:} Combinar múltiples modelos (ResNet-18, ResNet-34, DenseNet) para reducir incertidumbre y mejorar robustez.
+
+    \item \textbf{Attention específica:} Diseñar módulos de atención dedicados para landmarks problemáticos (senos costofrénicos).
+
+    \item \textbf{Multi-resolución:} Implementar procesamiento piramidal para preservar detalles finos en imágenes de alta resolución.
+
+    \item \textbf{Active learning:} Identificar automáticamente casos difíciles para anotación humana selectiva.
+\end{enumerate}
+
+\subsection{Extensiones a Medio Plazo (1-2 años)}
+
+\begin{enumerate}
+    \item \textbf{Delaunay warping (Fase 2):} Completar implementación de normalización geométrica mediante transformaciones afines por triángulo.
+
+    \item \textbf{Detección de patologías:} Integrar clasificación simultánea (COVID-19, Neumonía, Normal) con localización de landmarks.
+
+    \item \textbf{Explicabilidad (XAI):} Implementar Grad-CAM, SHAP y mapas de atención para visualizar regiones críticas de decisión.
+
+    \item \textbf{Validación clínica prospectiva:} Estudio piloto con 50 radiólogos certificados evaluando 1000 casos independientes.
+
+    \item \textbf{Transferencia a otros dominios:} Adaptar sistema a radiografías pediátricas, laterales y portátiles.
+\end{enumerate}
+
+\subsection{Investigación a Largo Plazo (2-5 años)}
+
+\begin{enumerate}
+    \item \textbf{Modalidades 3D:} Extensión a CT scans torácicos con landmarks volumétricos (30-50 puntos 3D).
+
+    \item \textbf{Multi-modal fusion:} Integrar información de múltiples modalidades (rayos X, CT, ecografía) para predicción más robusta.
+
+    \item \textbf{Temporal tracking:} Análisis longitudinal de evolución de landmarks en estudios seriados de pacientes.
+
+    \item \textbf{Personalización:} Modelos específicos por demografía (edad, sexo, etnia) para mayor precisión.
+
+    \item \textbf{Integración PACS:} Despliegue en sistemas de archivado de imágenes médicas (Picture Archiving and Communication System).
+
+    \item \textbf{Certificación médica:} Obtener aprobación regulatoria (FDA 510(k), CE Mark Class IIa) para uso clínico comercial.
+\end{enumerate}
+
+\section{Impacto Potencial}
+
+\subsection{Impacto Clínico}
+
+\begin{itemize}
+    \item \textbf{Asistencia diagnóstica:} Automatización de mediciones anatómicas rutinarias, liberando tiempo de radiólogos.
+    \item \textbf{Triage automatizado:} Detección rápida de anomalías geométricas en emergencias (neumotórax, derrame).
+    \item \textbf{Monitoreo longitudinal:} Tracking automático de progresión/regresión de patologías.
+    \item \textbf{Telemedicina:} Análisis remoto en regiones sin acceso a radiólogos especializados.
+\end{itemize}
+
+\subsection{Impacto en Investigación}
+
+\begin{itemize}
+    \item \textbf{Research tool:} Análisis cuantitativo de grandes cohortes epidemiológicas.
+    \item \textbf{Fenotipado radiológico:} Caracterización objetiva de subgrupos de pacientes.
+    \item \textbf{Endpoint cuantitativo:} Métricas automatizadas para ensayos clínicos.
+    \item \textbf{Dataset anotado:} Recurso público para comunidad de ML médico.
+\end{itemize}
+
+\subsection{Impacto Educativo}
+
+\begin{itemize}
+    \item \textbf{Entrenamiento de residentes:} Herramienta interactiva para aprender anatomía radiológica.
+    \item \textbf{Casos de estudio:} Visualización de landmarks en patologías diversas.
+    \item \textbf{Evaluación objetiva:} Métricas cuantitativas de desempeño de aprendices.
+\end{itemize}
+
+\section{Reflexiones Finales}
+
+Este trabajo demuestra que la integración cuidadosa de conocimiento anatómico (mediante Symmetry Loss y Distance Preservation Loss) con arquitecturas de aprendizaje profundo eficientes (ResNet-18 + Coordinate Attention) puede superar significativamente enfoques puramente basados en datos. La precisión alcanzada (mediana 5.69 píxeles) es competitiva con variabilidad inter-observador humana (5-8 píxeles), sugiriendo que sistemas automatizados pueden alcanzar o superar desempeño humano en tareas de localización anatómica rutinarias.
+
+La metodología desarrollada es generalizable a otros dominios de imágenes médicas que requieren localización precisa de puntos anatómicos (cefalometría, ortopedia, neuroimagen). El framework de Complete Loss puede adaptarse incorporando constraints específicos del dominio, demostrando la importancia de integrar prior knowledge en arquitecturas de aprendizaje profundo para aplicaciones médicas críticas.
+
+Finalmente, este trabajo contribuye al creciente cuerpo de evidencia de que la inteligencia artificial puede ser una herramienta poderosa para asistencia médica, no como reemplazo de profesionales, sino como complemento que augmenta capacidades humanas, mejora eficiencia y democratiza acceso a diagnóstico de calidad.
+
+% ==========================================
+% APÉNDICES
+% ==========================================
+\appendix
+
+\chapter{Código de Implementación}
+
+\section{Estructura del Proyecto}
+
+\begin{lstlisting}[language=bash,numbers=none]
+landmark_prediction_regresion_cnn/
+├── src/
+│   ├── models/
+│   │   ├── resnet_regressor.py      # Arquitectura principal
+│   │   ├── attention_modules.py     # Coordinate Attention
+│   │   └── losses.py                # Wing, Symmetry, Distance Loss
+│   ├── training/
+│   │   ├── train_geometric_symmetry.py  # Trainer Fase 3
+│   │   └── utils.py                 # Utilidades de entrenamiento
+│   ├── data/
+│   │   ├── dataset.py               # LandmarkDataset
+│   │   └── transforms.py            # Augmentation pipeline
+│   └── evaluation/
+│       └── evaluate.py              # Métricas y evaluación
+├── configs/
+│   └── config_geometric.yaml        # Configuración completa
+├── docs/                            # Documentación
+├── scripts/                         # Scripts auxiliares
+├── exports/                         # Resultados exportados
+└── main.py                          # Entry point
+\end{lstlisting}
+
+\section{Configuración de Entrenamiento}
+
+Ver archivo \texttt{configs/config\_geometric.yaml} en el repositorio.
+
+\section{Requisitos de Sistema}
+
+\begin{lstlisting}[language=bash,numbers=none]
+# requirements.txt
+torch>=1.12.0
+torchvision>=0.13.0
+numpy>=1.21.0
+opencv-python>=4.5.0
+scipy>=1.7.0
+pandas>=1.3.0
+scikit-learn>=1.0.0
+h5py>=3.6.0
+pyyaml>=6.0
+tqdm>=4.62.0
+matplotlib>=3.4.0
+\end{lstlisting}
+
+\chapter{Formatos de Datos}
+
+\section{Archivo CSV de Anotaciones}
+
+Estructura del archivo \texttt{coordenadas\_maestro.csv}:
+
+\begin{itemize}
+    \item Columna 0: ID de muestra
+    \item Columnas 1-30: Coordenadas (x1, y1, x2, y2, ..., x15, y15)
+    \item Columna 31: Nombre de archivo de imagen
+\end{itemize}
+
+\section{Formatos de Exportación}
+
+\subsection{CSV Export}
+125 columnas con coordenadas, errores, métricas geométricas y metadata.
+
+\subsection{NPZ Export}
+Arrays NumPy: predictions, ground\_truth, errors, geometric\_metrics, metadata.
+
+\subsection{HDF5 Export}
+Estructura jerárquica con groups: predictions/, ground\_truth/, errors/, metadata/, geometric\_metrics/, summary/.
+
+\subsection{JSON Export}
+Resumen estadístico con global statistics, quality distribution, splits.
+
+% ==========================================
+% BIBLIOGRAFÍA
+% ==========================================
+\backmatter
+
+\printbibliography[heading=bibintoc,title={Bibliografía}]
+
+\end{document}

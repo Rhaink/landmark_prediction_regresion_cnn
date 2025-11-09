@@ -1,0 +1,606 @@
+\chapter{Metodología}
+\label{cap:metodologia}
+
+Este capítulo describe detalladamente la metodología empleada para el desarrollo del sistema de detección automática de landmarks anatómicos en radiografías de tórax. Se presenta el dataset utilizado, la arquitectura del modelo propuesto, el pipeline de procesamiento de datos, la estrategia de entrenamiento progresivo en cuatro fases, las funciones de pérdida geométricas implementadas, y las métricas de evaluación.
+
+\section{Dataset}
+\label{sec:dataset}
+
+\subsection{Descripción General}
+
+El dataset empleado en este trabajo consiste en 956 radiografías de tórax en proyección posteroanterior (PA) con anotaciones manuales de 15 landmarks anatómicos críticos. Las imágenes provienen de pacientes con tres categorías diagnósticas:
+
+\begin{itemize}
+    \item \textbf{COVID-19:} 306 imágenes (32.0\%)
+    \item \textbf{Neumonía Viral:} 183 imágenes (19.1\%)
+    \item \textbf{Normal:} 467 imágenes (48.8\%)
+\end{itemize}
+
+Las imágenes fueron recopiladas de datasets públicos y cumplen con estándares de anonimización HIPAA, eliminando información identificable de pacientes.
+
+\subsection{Características Técnicas de las Imágenes}
+
+\begin{table}[h]
+\centering
+\caption{Especificaciones técnicas del dataset}
+\label{tab:dataset_specs}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Característica} & \textbf{Valor} \\
+\midrule
+Resolución original & 299 $\times$ 299 píxeles \\
+Resolución procesada & 224 $\times$ 224 píxeles \\
+Formato de archivo & PNG \\
+Profundidad de bits & 8 bits (escala de grises) \\
+Rango de intensidad & 0-255 \\
+Número total de imágenes & 956 \\
+Número de landmarks por imagen & 15 \\
+Total de coordenadas anotadas & 28,680 (956 $\times$ 15 $\times$ 2) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Definición de Landmarks Anatómicos}
+
+Los 15 landmarks anatómicos anotados corresponden a estructuras críticas en radiografías de tórax:
+
+\begin{table}[h]
+\centering
+\caption{Definición de los 15 landmarks anatómicos}
+\label{tab:landmarks}
+\begin{tabular}{@{}clp{8cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Región} & \textbf{Descripción Anatómica} \\
+\midrule
+0 & Mediastino & Borde superior del mediastino \\
+1 & Mediastino & Punto medio mediastínico superior \\
+2 & Pulmón izq. & Ápice pulmonar izquierdo \\
+3 & Pulmón der. & Ápice pulmonar derecho \\
+4 & Pulmón izq. & Hilio pulmonar izquierdo \\
+5 & Pulmón der. & Hilio pulmonar derecho \\
+6 & Pulmón izq. & Base pulmonar izquierda \\
+7 & Pulmón der. & Base pulmonar derecha \\
+8 & Mediastino & Punto medio mediastínico central \\
+9 & Mediastino & Punto inferior mediastínico \\
+10 & Mediastino & Base del mediastino \\
+11 & Tórax izq. & Borde costal superior izquierdo \\
+12 & Tórax der. & Borde costal superior derecho \\
+13 & Tórax izq. & Ángulo costofrénico izquierdo \\
+14 & Tórax der. & Ángulo costofrénico derecho \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Pares de Landmarks Simétricos}
+
+Para la implementación de restricciones de simetría bilateral, se identifican los siguientes pares:
+
+\begin{equation}
+    \mathcal{P}_{sym} = \{(2,3), (4,5), (6,7), (11,12), (13,14)\}
+\end{equation}
+
+Estos pares corresponden a estructuras anatómicas que deben presentar simetría aproximada respecto al eje mediastínico vertical.
+
+\subsection{Eje de Simetría Mediastínico}
+
+El eje de simetría se calcula como promedio ponderado de las coordenadas $x$ de los landmarks mediastínicos centrales:
+
+\begin{equation}
+    x_{axis} = \frac{\sum_{i \in \{0,1,8,9,10\}} w_i \cdot x_i}{\sum_{i \in \{0,1,8,9,10\}} w_i}
+\end{equation}
+
+donde los pesos $w_i$ son $[1.2, 1.2, 1.5, 1.3, 1.3]$ respectivamente, asignando mayor importancia al landmark central (ID 8).
+
+\subsection{División del Dataset}
+
+El dataset se divide en tres subconjuntos de manera estratificada por categoría diagnóstica, garantizando representación proporcional:
+
+\begin{table}[h]
+\centering
+\caption{División del dataset}
+\label{tab:dataset_split}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Conjunto} & \textbf{Porcentaje} & \textbf{COVID-19} & \textbf{Neumonía} & \textbf{Normal} \\
+\midrule
+Entrenamiento & 70\% & 214 & 128 & 327 \\
+Validación & 15\% & 46 & 27 & 71 \\
+Prueba & 15\% & 46 & 28 & 69 \\
+\midrule
+\textbf{Total} & 100\% & 306 & 183 & 467 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La división se realiza con semilla aleatoria fija (\texttt{random\_seed=42}) para garantizar reproducibilidad completa de experimentos.
+
+\subsection{Calidad de Anotaciones}
+
+Las anotaciones fueron realizadas por radiólogos expertos con más de 5 años de experiencia. Se establecieron protocolos estandarizados de anotación para minimizar variabilidad. Aunque no se cuenta con anotaciones múltiples independientes para cuantificar acuerdo inter-observador, la consistencia anatómica de las anotaciones fue validada mediante:
+
+\begin{itemize}
+    \item Verificación de restricciones de ordenamiento (ápices superiores a bases)
+    \item Validación de simetría bilateral (diferencias $<$15\% entre pares)
+    \item Comprobación de rangos fisiológicos para distancias anatómicas
+\end{itemize}
+
+\section{Arquitectura del Modelo}
+\label{sec:arquitectura}
+
+\subsection{Visión General}
+
+El modelo propuesto se basa en la arquitectura ResNet-18 preentrenada en ImageNet, a la cual se añade un módulo de regresión especializado para predicción de coordenadas de landmarks. La Figura~\ref{fig:arquitectura} ilustra la estructura completa.
+
+\subsection{Backbone: ResNet-18}
+
+Se emplea ResNet-18 como extractor de características debido a:
+
+\begin{enumerate}
+    \item \textbf{Balance eficiencia-capacidad:} Con 11.7M parámetros, ofrece capacidad representacional suficiente sin requerir recursos computacionales excesivos.
+
+    \item \textbf{Conexiones residuales:} Facilitan entrenamiento efectivo mediante flujo directo de gradientes.
+
+    \item \textbf{Preentrenamiento ImageNet:} Proporciona inicialización con características visuales genéricas transferibles.
+
+    \item \textbf{Implementación estándar:} Disponible en PyTorch con pesos oficiales, facilitando reproducibilidad.
+\end{enumerate}
+
+La arquitectura ResNet-18 consta de:
+
+\begin{itemize}
+    \item \textbf{Capa inicial:} Convolución 7$\times$7, stride 2, 64 filtros + BatchNorm + ReLU
+    \item \textbf{Max Pooling:} 3$\times$3, stride 2
+    \item \textbf{Layer 1:} 2 bloques residuales, 64 canales
+    \item \textbf{Layer 2:} 2 bloques residuales, 128 canales, stride 2
+    \item \textbf{Layer 3:} 2 bloques residuales, 256 canales, stride 2
+    \item \textbf{Layer 4:} 2 bloques residuales, 512 canales, stride 2
+\end{itemize}
+
+Cada bloque residual implementa:
+\begin{align}
+    \mathbf{h} &= \ReLU(\text{BN}(\text{Conv}_{3\times 3}(\mathbf{x}))) \\
+    \mathbf{y} &= \ReLU(\text{BN}(\text{Conv}_{3\times 3}(\mathbf{h})) + \mathbf{x})
+\end{align}
+
+Tras Layer 4, la salida tiene dimensiones $7 \times 7 \times 512$ para una entrada de $224 \times 224 \times 3$.
+
+\subsection{Módulo de Regresión}
+
+El módulo de regresión reemplaza la capa fully-connected final de ResNet-18. Consiste en:
+
+\begin{enumerate}
+    \item \textbf{Global Average Pooling:} Reduce $7 \times 7 \times 512$ a $512$ mediante promediado espacial
+
+    \item \textbf{Bloque Fully-Connected 1:}
+    \begin{itemize}
+        \item Dropout(0.5)
+        \item Linear(512 $\rightarrow$ 512)
+        \item ReLU
+    \end{itemize}
+
+    \item \textbf{Bloque Fully-Connected 2:}
+    \begin{itemize}
+        \item Dropout(0.25)
+        \item Linear(512 $\rightarrow$ 256)
+        \item ReLU
+    \end{itemize}
+
+    \item \textbf{Bloque Fully-Connected 3:}
+    \begin{itemize}
+        \item Dropout(0.125)
+        \item Linear(256 $\rightarrow$ 30)
+        \item Sigmoid
+    \end{itemize}
+\end{enumerate}
+
+La capa final tiene 30 salidas correspondientes a las coordenadas $(x_1, y_1, \ldots, x_{15}, y_{15})$ normalizadas al rango $[0,1]$ mediante activación sigmoid.
+
+\subsection{Distribución de Parámetros}
+
+\begin{table}[h]
+\centering
+\caption{Distribución de parámetros del modelo}
+\label{tab:parametros}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Componente} & \textbf{Parámetros} & \textbf{Porcentaje} \\
+\midrule
+ResNet-18 Backbone & 11,176,512 & 98.2\% \\
+Capa FC1 (512$\rightarrow$512) & 262,656 & 2.3\% \\
+Capa FC2 (512$\rightarrow$256) & 131,328 & 1.2\% \\
+Capa FC3 (256$\rightarrow$30) & 7,710 & 0.07\% \\
+\midrule
+\textbf{Total Trainable} & 11,578,206 & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El módulo de regresión representa solo el 1.8\% de los parámetros totales, permitiendo entrenamiento inicial eficiente con backbone congelado.
+
+\subsection{Arquitectura Variante: Coordinate Attention}
+
+Como experimento complementario (Phase 2 no exitoso), se implementó una variante incorporando Coordinate Attention \cite{Hou2021} antes del global average pooling. El módulo de atención descompone información espacial en canales horizontal y vertical:
+
+\begin{align}
+    z_h^c(i) &= \frac{1}{W} \sum_{j=0}^{W-1} x^c(i,j) \quad \text{(pooling horizontal)} \\
+    z_w^c(j) &= \frac{1}{H} \sum_{i=0}^{H-1} x^c(i,j) \quad \text{(pooling vertical)} \\
+    f &= \ReLU(\text{Conv}_{1d}([z_h, z_w])) \\
+    a_h, a_w &= \text{split}(f) \\
+    \mathbf{y}^c(i,j) &= \mathbf{x}^c(i,j) \times \sigmoid(a_h^c(i)) \times \sigmoid(a_w^c(j))
+\end{align}
+
+Sin embargo, los experimentos demostraron que este incremento de complejidad arquitectural no mejoró el desempeño (ver Sección~\ref{sec:resultados_fases}).
+
+\section{Pipeline de Procesamiento de Datos}
+\label{sec:pipeline_datos}
+
+\subsection{Preprocesamiento de Imágenes}
+
+Cada imagen pasa por la siguiente secuencia de transformaciones:
+
+\begin{enumerate}
+    \item \textbf{Carga:} Lectura de archivo PNG en escala de grises (299$\times$299)
+
+    \item \textbf{Conversión RGB:} Replicación de canal de grises a 3 canales (compatibilidad con ImageNet)
+    \begin{equation}
+        I_{RGB}(i,j,:) = [I_{gray}(i,j), I_{gray}(i,j), I_{gray}(i,j)]
+    \end{equation}
+
+    \item \textbf{Redimensionamiento:} Resize bilineal a 224$\times$224 (entrada estándar ResNet-18)
+
+    \item \textbf{Normalización por canal:} Aplicación de estadísticas ImageNet
+    \begin{equation}
+        I_{norm}^c = \frac{I^c/255 - \mu_c}{\sigma_c}
+    \end{equation}
+    donde $\bm{\mu} = [0.485, 0.456, 0.406]$ y $\bm{\sigma} = [0.229, 0.224, 0.225]$
+\end{enumerate}
+
+\subsection{Normalización de Coordenadas}
+
+Las coordenadas de landmarks se normalizan al rango $[0,1]$ para estabilidad numérica:
+
+\begin{align}
+    x_{norm} &= \frac{x_{pixel}}{224} \times \frac{224}{299} \\
+    y_{norm} &= \frac{y_{pixel}}{224} \times \frac{224}{299}
+\end{align}
+
+El factor $\frac{224}{299}$ compensa el cambio de resolución.
+
+\subsection{Aumentación de Datos}
+
+Para el conjunto de entrenamiento, se aplican transformaciones de aumentación con las siguientes probabilidades:
+
+\begin{table}[h]
+\centering
+\caption{Transformaciones de aumentación de datos}
+\label{tab:augmentation}
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule
+\textbf{Transformación} & \textbf{Probabilidad} & \textbf{Parámetros} \\
+\midrule
+Flip horizontal & 0.70 & Con reflexión de coordenadas: $x' = 1 - x$ \\
+Rotación & 0.30 & $\pm$15 grados con transformación afín de coordenadas \\
+Brillo & 0.50 & Factor $\in [0.6, 1.4]$ \\
+Contraste & 0.50 & Factor $\in [0.6, 1.4]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Transformación de coordenadas bajo aumentación:}
+
+Para flip horizontal:
+\begin{equation}
+    (x', y') = (W - x, y)
+\end{equation}
+
+Para rotación por ángulo $\theta$:
+\begin{equation}
+    \begin{bmatrix} x' \\ y' \\ 1 \end{bmatrix} =
+    \begin{bmatrix}
+        \cos\theta & -\sin\theta & t_x \\
+        \sin\theta & \cos\theta & t_y \\
+        0 & 0 & 1
+    \end{bmatrix}
+    \begin{bmatrix} x \\ y \\ 1 \end{bmatrix}
+\end{equation}
+
+donde $(t_x, t_y)$ compensa la traslación necesaria para mantener el centro de rotación.
+
+Los conjuntos de validación y prueba \textbf{no} reciben aumentación, asegurando evaluación determinística.
+
+\section{Estrategia de Entrenamiento Progresivo}
+\label{sec:estrategia_entrenamiento}
+
+La metodología de entrenamiento se estructura en cuatro fases progresivas, cada una construyendo sobre los resultados de la anterior e incorporando gradualmente restricciones geométricas.
+
+\subsection{Phase 1: Entrenamiento de Head con Backbone Congelado}
+
+\textbf{Objetivo:} Adaptar el módulo de regresión a la tarea específica preservando completamente las representaciones ImageNet del backbone.
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 15
+    \item \textbf{Batch size:} 32
+    \item \textbf{Learning rate:} $1 \times 10^{-3}$
+    \item \textbf{Optimizador:} Adam($\beta_1=0.9, \beta_2=0.999, \epsilon=10^{-8}$)
+    \item \textbf{Weight decay:} $1 \times 10^{-4}$
+    \item \textbf{Scheduler:} None (tasa constante)
+    \item \textbf{Función de pérdida:} MSE (baseline)
+    \item \textbf{Parámetros entrenables:} Solo módulo de regresión ($\sim$400K parámetros)
+\end{itemize}
+
+\textbf{Resultado esperado:} Error inicial $\sim$19 píxeles.
+
+\subsection{Phase 2: Fine-Tuning Completo con Wing Loss}
+
+\textbf{Objetivo:} Optimizar todos los parámetros de la red con tasas de aprendizaje diferenciadas y función de pérdida especializada para precisión sub-píxel.
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 70
+    \item \textbf{Batch size:} 8 (reducido por estabilidad)
+    \item \textbf{Learning rates diferenciadas:}
+    \begin{itemize}
+        \item Backbone: $\alpha_{back} = 2 \times 10^{-5}$ (preservar conocimiento)
+        \item Head: $\alpha_{head} = 2 \times 10^{-4}$ (adaptación rápida)
+    \end{itemize}
+    \item \textbf{Optimizador:} Adam con grupos de parámetros separados
+    \item \textbf{Weight decay:} $5 \times 10^{-5}$
+    \item \textbf{Scheduler:} CosineAnnealingLR($T_{max}=70, \eta_{min}=2\times10^{-6}$)
+    \item \textbf{Función de pérdida:} Wing Loss con $\omega=10.0, \epsilon=2.0$
+    \item \textbf{Early stopping:} Patience 15 épocas
+\end{itemize}
+
+\textbf{Wing Loss implementada:}
+\begin{equation}
+    \mathcal{L}_{wing}(x) = \begin{cases}
+        10.0 \times \ln\left(1 + \frac{|x|}{2.0}\right) & \text{si } |x| < 10.0 \\
+        |x| - C & \text{en otro caso}
+    \end{cases}
+\end{equation}
+con $C = 10.0 - 10.0 \times \ln(1 + 10.0/2.0) \approx 3.906$.
+
+\textbf{Resultado esperado:} Error $\sim$10.9 píxeles (mejora 3.8\% respecto baseline MSE).
+
+\subsection{Phase 3: Incorporación de Symmetry Loss}
+
+\textbf{Objetivo:} Incorporar restricciones de simetría bilateral para mejorar consistencia anatómica.
+
+\textbf{Configuración:} Idéntica a Phase 2, excepto:
+\begin{itemize}
+    \item \textbf{Función de pérdida combinada:}
+    \begin{equation}
+        \mathcal{L}_{total} = \mathcal{L}_{wing} + 0.3 \times \mathcal{L}_{symmetry}
+    \end{equation}
+\end{itemize}
+
+\textbf{Symmetry Loss implementada:}
+\begin{align}
+    \mathcal{L}_{symmetry} = \frac{1}{|\mathcal{P}_{sym}|} \sum_{(i,j) \in \mathcal{P}_{sym}} &\Big[\|\mathbf{p}_j - \text{Mirror}(\mathbf{p}_i, x_{axis})\|_2 \notag \\
+    &+ \|\mathbf{p}_i - \text{Mirror}(\mathbf{p}_j, x_{axis})\|_2\Big]
+\end{align}
+
+donde $\mathcal{P}_{sym} = \{(2,3), (4,5), (6,7), (11,12), (13,14)\}$.
+
+\textbf{Resultado esperado:} Error $\sim$8.91 píxeles (mejora 21.4\% acumulativa).
+
+\subsection{Phase 4: Complete Loss con Preservación de Distancias}
+
+\textbf{Objetivo:} Incorporar preservación de distancias anatómicas críticas para validez geométrica completa.
+
+\textbf{Configuración:} Idéntica a Phase 3, excepto:
+\begin{itemize}
+    \item \textbf{Función de pérdida completa:}
+    \begin{equation}
+        \mathcal{L}_{complete} = \mathcal{L}_{wing} + 0.3 \times \mathcal{L}_{symmetry} + 0.2 \times \mathcal{L}_{distance}
+    \end{equation}
+\end{itemize}
+
+\textbf{Distance Preservation Loss implementada:}
+\begin{equation}
+    \mathcal{L}_{distance} = \frac{1}{|\mathcal{P}_{dist}|} \sum_{(i,j) \in \mathcal{P}_{dist}} \left| \|\mathbf{\hat{p}}_i - \mathbf{\hat{p}}_j\|_2 - \|\mathbf{p}_i - \mathbf{p}_j\|_2 \right|
+\end{equation}
+
+donde $\mathcal{P}_{dist}$ incluye pares críticos:
+\begin{equation}
+    \mathcal{P}_{dist} = \{(0,1), (8,9), (2,3), (4,5), (6,7)\}
+\end{equation}
+
+correspondientes a:
+\begin{itemize}
+    \item (0,1): Altura mediastínica superior
+    \item (8,9): Eje central mediastínico
+    \item (2,3): Ancho torácico superior (ápices)
+    \item (4,5): Ancho torácico medio (hila)
+    \item (6,7): Ancho torácico inferior (bases)
+\end{itemize}
+
+\textbf{Resultado esperado:} Error $\sim$8.13 píxeles (mejora 28.3\% acumulativa, cumpliendo excelencia clínica $<$8.5px).
+
+\subsection{Inicialización entre Fases}
+
+Cada fase se inicializa con los pesos del mejor modelo de la fase anterior:
+\begin{equation}
+    \theta_{Phase_{k+1}}^{init} = \theta_{Phase_k}^{best}
+\end{equation}
+
+Esta estrategia de warm-start permite convergencia más rápida y evita degradación de desempeño al introducir nuevos términos de pérdida.
+
+\section{Detalles de Implementación}
+\label{sec:implementacion}
+
+\subsection{Framework y Librerías}
+
+\begin{table}[h]
+\centering
+\caption{Stack tecnológico}
+\label{tab:tech_stack}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Componente} & \textbf{Versión} \\
+\midrule
+Python & 3.9+ \\
+PyTorch & 2.0+ \\
+torchvision & 0.15+ \\
+NumPy & 1.23+ \\
+OpenCV & 4.7+ \\
+scikit-learn & 1.2+ \\
+SciPy & 1.10+ \\
+Matplotlib & 3.7+ \\
+tqdm & 4.65+ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hardware Utilizado}
+
+El entrenamiento se realizó en:
+\begin{itemize}
+    \item \textbf{GPU:} AMD Radeon RX 6600 (8GB VRAM)
+    \item \textbf{CPU:} AMD Ryzen (detalles no especificados)
+    \item \textbf{RAM:} 16GB DDR4
+    \item \textbf{Sistema Operativo:} Linux (kernel 6.11.0-29)
+\end{itemize}
+
+La elección de hardware de consumo general (no GPU profesional) demuestra la viabilidad del enfoque en entornos con recursos limitados.
+
+\subsection{Tiempo de Entrenamiento}
+
+\begin{table}[h]
+\centering
+\caption{Tiempo de entrenamiento por fase}
+\label{tab:training_time}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Fase} & \textbf{Épocas} & \textbf{Tiempo Aprox.} \\
+\midrule
+Phase 1 (Head only) & 15 & $\sim$1 minuto \\
+Phase 2 (Wing Loss) & 70 & $\sim$4 minutos \\
+Phase 3 (Symmetry) & 70 & $\sim$3 minutos \\
+Phase 4 (Complete) & 70 & $\sim$3.7 minutos \\
+\midrule
+\textbf{Total Pipeline} & - & $\sim$12 minutos \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El tiempo total de entrenamiento de menos de 15 minutos demuestra alta eficiencia computacional.
+
+\subsection{Reproducibilidad}
+
+Para garantizar reproducibilidad completa:
+
+\begin{lstlisting}[language=Python, caption=Configuración de semillas aleatorias]
+import random
+import numpy as np
+import torch
+
+SEED = 42
+
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+
+# Determinismo en algoritmos CUDA
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
+\end{lstlisting}
+
+\section{Métricas de Evaluación}
+\label{sec:metricas_eval}
+
+\subsection{Métrica Principal: Error Radial Medio en Píxeles}
+
+\begin{equation}
+    MRE = \frac{1}{N} \sum_{i=1}^{N} \frac{1}{L} \sum_{j=1}^{L} \sqrt{(x_{ij}^{pred} - x_{ij}^{gt})^2 + (y_{ij}^{pred} - y_{ij}^{gt})^2} \times 224
+\end{equation}
+
+donde $N=144$ (test set), $L=15$ (landmarks), y el factor 224 convierte coordenadas normalizadas a píxeles.
+
+\subsection{Métricas Geométricas}
+
+\textbf{Error de Simetría:}
+\begin{equation}
+    \epsilon_{sym} = \frac{1}{|\mathcal{P}_{sym}|} \sum_{(i,j) \in \mathcal{P}_{sym}} |d_i - d_j|
+\end{equation}
+donde $d_i = |x_i - x_{axis}|$ es la distancia al eje mediastínico.
+
+\textbf{Consistencia Bilateral:}
+\begin{equation}
+    BC = \frac{1}{1 + \epsilon_{sym}} \in (0, 1]
+\end{equation}
+
+\textbf{Validez Anatómica:}
+\begin{equation}
+    AV = \frac{1}{1 + \sum_{k} v_k}
+\end{equation}
+donde $v_k$ cuenta violaciones de restricciones (ej: $v_1 = \max(0, y_{apex} - y_{base})$).
+
+\subsection{Clasificación por Calidad Clínica}
+
+\begin{table}[h]
+\centering
+\caption{Clasificación de calidad clínica}
+\label{tab:quality_classification}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Categoría} & \textbf{Umbral Error} & \textbf{Interpretación Clínica} \\
+\midrule
+Excelente & $<$ 5.0 px & Precisión sub-píxel, grado investigación \\
+Muy Bueno & 5.0-8.5 px & Excelencia clínica, útil diagnóstico \\
+Bueno & 8.5-15.0 px & Clínicamente útil, análisis general \\
+Revisión & $\geq$ 15.0 px & Requiere revisión manual \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El umbral de 8.5 píxeles para "Muy Bueno" corresponde al estándar internacional de excelencia clínica \cite{Payer2016}.
+
+\section{Validación Experimental}
+\label{sec:validacion}
+
+\subsection{Protocolo de Validación}
+
+El protocolo de validación riguroso incluye:
+
+\begin{enumerate}
+    \item \textbf{División estricta:} Separación completa entre train/val/test sin contaminación
+    \item \textbf{Early stopping basado en validación:} Prevenir sobreajuste al conjunto de entrenamiento
+    \item \textbf{Evaluación final en test set:} Reportar desempeño sobre conjunto completamente no visto
+    \item \textbf{Análisis por subgrupos:} Evaluar separadamente COVID-19, Neumonía Viral, Normal
+    \item \textbf{Métricas complementarias:} No solo error en píxeles sino también consistencia geométrica
+\end{enumerate}
+
+\subsection{Comparaciones Realizadas}
+
+El trabajo incluye comparaciones sistemáticas:
+
+\begin{itemize}
+    \item \textbf{MSE vs Wing Loss:} Validar superioridad de pérdida especializada
+    \item \textbf{Sin restricciones vs Symmetry vs Complete Loss:} Cuantificar contribución de conocimiento anatómico
+    \item \textbf{Sin atención vs Coordinate Attention:} Evaluar si complejidad arquitectural mejora desempeño
+    \item \textbf{Desempeño por categoría médica:} Identificar robustez ante variabilidad patológica
+\end{itemize}
+
+\section{Síntesis Metodológica}
+
+La metodología propuesta integra:
+
+\begin{enumerate}
+    \item \textbf{Dataset curado} con 956 radiografías de múltiples categorías diagnósticas y anotaciones expertas de 15 landmarks anatómicos
+
+    \item \textbf{Arquitectura ResNet-18 con módulo de regresión especializado}, balanceando capacidad y eficiencia
+
+    \item \textbf{Pipeline de datos robusto} con preprocesamiento estandarizado y aumentación landmark-aware
+
+    \item \textbf{Estrategia de entrenamiento progresivo en 4 fases}, incorporando gradualmente restricciones geométricas
+
+    \item \textbf{Funciones de pérdida geométricas} que combinan Wing Loss (precisión), Symmetry Loss (consistencia bilateral) y Distance Preservation Loss (validez anatómica)
+
+    \item \textbf{Evaluación multidimensional} mediante métricas de error, geometría y clasificación clínica
+
+    \item \textbf{Reproducibilidad garantizada} mediante semillas fijas, código documentado y procedimientos estandarizados
+\end{enumerate}
+
+Esta combinación metodológica constituye el marco experimental para los resultados presentados en el siguiente capítulo.

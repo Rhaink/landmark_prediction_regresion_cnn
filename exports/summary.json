@@ -1,0 +1,95 @@
+{
+  "total_samples": 957,
+  "global_statistics": {
+    "mean": 6.77984094619751,
+    "median": 5.692411422729492,
+    "std": 3.968400239944458,
+    "min": 2.038010358810425,
+    "max": 70.28498840332031,
+    "percentiles": {
+      "p25": 4.561716079711914,
+      "p50": 5.692411422729492,
+      "p75": 7.8318562507629395,
+      "p90": 11.295133590698242,
+      "p95": 13.110090255737305,
+      "p99": 19.485456466674805
+    }
+  },
+  "quality_distribution": {
+    "excellent": 337,
+    "very_good": 425,
+    "good": 165,
+    "review": 30
+  },
+  "splits": {
+    "train": {
+      "count": 669,
+      "error_mean": 6.150400011706958,
+      "error_median": 5.2636942863464355,
+      "error_std": 3.8031491406946345,
+      "categories": {
+        "COVID": {
+          "count": 223,
+          "error_mean": 7.13142317186022,
+          "error_median": 5.773041725158691
+        },
+        "Normal": {
+          "count": 309,
+          "error_mean": 5.663901608352908,
+          "error_median": 5.039777755737305
+        },
+        "Viral_Pneumonia": {
+          "count": 137,
+          "error_mean": 5.650836814058958,
+          "error_median": 5.137063980102539
+        }
+      }
+    },
+    "val": {
+      "count": 144,
+      "error_mean": 8.112571810682615,
+      "error_median": 7.074275016784668,
+      "error_std": 4.046283585318971,
+      "categories": {
+        "COVID": {
+          "count": 45,
+          "error_mean": 8.933431254492866,
+          "error_median": 7.637421607971191
+        },
+        "Normal": {
+          "count": 76,
+          "error_mean": 7.81708215098632,
+          "error_median": 6.760524749755859
+        },
+        "Viral_Pneumonia": {
+          "count": 23,
+          "error_mean": 7.482943078745967,
+          "error_median": 6.375280380249023
+        }
+      }
+    },
+    "test": {
+      "count": 144,
+      "error_mean": 8.37138682934973,
+      "error_median": 7.277992010116577,
+      "error_std": 3.8653051222620194,
+      "categories": {
+        "COVID": {
+          "count": 38,
+          "error_mean": 9.508336481295133,
+          "error_median": 7.8308093547821045
+        },
+        "Normal": {
+          "count": 83,
+          "error_mean": 7.518426938229297,
+          "error_median": 6.974837779998779
+        },
+        "Viral_Pneumonia": {
+          "count": 23,
+          "error_mean": 9.571020924526712,
+          "error_median": 8.554437637329102
+        }
+      }
+    }
+  }
+}

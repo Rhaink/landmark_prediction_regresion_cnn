@@ -50,7 +50,7 @@ def check_environment():
 def explore_data():
     """Ejecutar exploración de datos"""
     print("\n📊 Ejecutando exploración de datos...")
-    os.system("python explore_data.py")
+    os.system("python scripts/utilities/explore_data.py")
 
 
 def test_setup():
@@ -59,13 +59,13 @@ def test_setup():
 
     # Test GPU
     print("- Probando GPU...")
-    result = os.system("python test_gpu.py")
+    result = os.system("python scripts/utilities/test_gpu.py")
     if result != 0:
         print("⚠ Problema con configuración de GPU")
 
     # Test Dataset
     print("- Probando dataset...")
-    result = os.system("python test_dataset.py")
+    result = os.system("python scripts/utilities/test_dataset.py")
     if result != 0:
         print("❌ Problema con dataset")
         return False
@@ -77,7 +77,10 @@ def test_setup():
 def train_phase1():
     """Ejecutar entrenamiento Fase 1"""
     print("\n🚀 Ejecutando entrenamiento Fase 1 (Solo cabeza)...")
-    os.system("python src/training/train_phase1.py")
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+    subprocess.run([sys.executable, "src/training/train_phase1.py"], env=env)
 
 
 def train_phase2():
@@ -89,8 +92,11 @@ def train_phase2():
         print("❌ Checkpoint de Fase 1 no encontrado. Ejecuta primero Fase 1.")
         return False
 
-    os.system("python src/training/train_phase2.py")
-    return True
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+    result = subprocess.run([sys.executable, "src/training/train_phase2.py"], env=env)
+    return result.returncode == 0
 
 
 def evaluate_model(checkpoint_path: str):
@@ -101,8 +107,25 @@ def evaluate_model(checkpoint_path: str):
         print(f"❌ Checkpoint no encontrado: {checkpoint_path}")
         return False
 
-    os.system(f"python src/evaluation/evaluate.py --checkpoint {checkpoint_path}")
-    return True
+    # Usar el script correcto con PYTHONPATH apropiado
+    import subprocess
+    project_root = os.getcwd()
+    env = os.environ.copy()
+    env['PYTHONPATH'] = project_root
+
+    # Determinar qué script usar según el checkpoint
+    if "complete" in checkpoint_path or "symmetry" in checkpoint_path:
+        script_path = "scripts/evaluation/evaluate_complete.py"
+    else:
+        script_path = "scripts/evaluation/evaluate_complete.py"  # Usar el mismo para todos
+
+    result = subprocess.run(
+        [sys.executable, script_path],
+        env=env,
+        cwd=project_root
+    )
+
+    return result.returncode == 0
 
 
 def visualize_predictions(checkpoint_path: str, image_path: str = None):
@@ -113,13 +136,17 @@ def visualize_predictions(checkpoint_path: str, image_path: str = None):
         print(f"❌ Checkpoint no encontrado: {checkpoint_path}")
         return False
 
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+
     if image_path:
-        os.system(f"python src/evaluation/visualize.py --checkpoint {checkpoint_path} --image {image_path}")
+        result = subprocess.run([sys.executable, "src/evaluation/visualize.py", "--checkpoint", checkpoint_path, "--image", image_path], env=env)
     else:
         # Usar algunas imágenes del dataset
-        os.system(f"python src/evaluation/visualize.py --checkpoint {checkpoint_path} --image_dir data/dataset --max_images 5")
+        result = subprocess.run([sys.executable, "src/evaluation/visualize.py", "--checkpoint", checkpoint_path, "--image_dir", "data/dataset", "--max_images", "5"], env=env)
 
-    return True
+    return result.returncode == 0
 
 
 def train_ensemble():
@@ -138,8 +165,11 @@ def train_ensemble():
     # El ensemble ahora entrena automáticamente Fase 1 + Fase 2 para cada seed
     print("✓ Ensemble entrenará automáticamente todos los modelos necesarios")
 
-    os.system("python src/training/train_ensemble.py")
-    return True
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+    result = subprocess.run([sys.executable, "src/training/train_ensemble.py"], env=env)
+    return result.returncode == 0
 
 
 def evaluate_ensemble():
@@ -160,8 +190,11 @@ def evaluate_ensemble():
         print("💡 El ensemble no está completo o corrupto")
         return False
 
-    os.system(f"python src/evaluation/evaluate_ensemble.py --ensemble_dir {ensemble_dir}")
-    return True
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+    result = subprocess.run([sys.executable, "src/evaluation/evaluate_ensemble.py", "--ensemble_dir", ensemble_dir], env=env)
+    return result.returncode == 0
 
 
 def visualize_test_complete(checkpoint_path: str):
@@ -483,15 +516,24 @@ def train_geometric_final():
     print(f"✓ Modelo base encontrado: {base_checkpoint}")
 
     # Ejecutar entrenamiento Phase 4
-    result = os.system("python scripts/training/train_complete_simple.py")
+    import subprocess
+    project_root = os.getcwd()
+    env = os.environ.copy()
+    env['PYTHONPATH'] = project_root
 
-    if result == 0:
-        print("✅ Phase 4 completado exitosamente")
+    result = subprocess.run(
+        [sys.executable, 'scripts/training/train_complete_simple.py'],
+        env=env,
+        cwd=project_root
+    )
+
+    if result.returncode == 0:
+        print("\n✅ Phase 4 completado exitosamente")
         if os.path.exists("checkpoints/geometric_complete.pt"):
             print("💾 Modelo guardado: checkpoints/geometric_complete.pt")
         return True
     else:
-        print("❌ Error en entrenamiento Phase 4")
+        print(f"\n❌ Error en entrenamiento Phase 4 (código: {result.returncode})")
         return False
 
 
@@ -694,6 +736,141 @@ def validate_geometric_comprehensive(checkpoint_path):
         return False
 
 
+def predict_all():
+    """
+    Ejecutar predicción completa para todo el dataset
+    Genera predicciones, errores y métricas geométricas para las 956 imágenes
+    """
+    print("\n🔮 Ejecutando predicción completa del dataset...")
+    print("Esto generará predicciones para train + val + test (956 imágenes)")
+
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+
+    result = subprocess.run(
+        [sys.executable, "scripts/inference/predict_all.py"],
+        env=env
+    )
+
+    if result.returncode == 0:
+        print("\n✅ Predicciones generadas exitosamente!")
+        print("Archivo generado: exports/predictions_complete.pkl")
+        return True
+    else:
+        print("\n❌ Error al generar predicciones")
+        return False
+
+
+def export_results():
+    """
+    Exportar resultados a múltiples formatos (CSV, NPZ, HDF5)
+    """
+    print("\n📦 Exportando resultados a múltiples formatos...")
+
+    # Verificar que existan las predicciones
+    if not os.path.exists("exports/predictions_complete.pkl"):
+        print("❌ No se encontraron predicciones previas")
+        print("Ejecuta primero: python main.py predict_all")
+        return False
+
+    import subprocess
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.getcwd()
+
+    result = subprocess.run(
+        [sys.executable, "scripts/export/export_results.py"],
+        env=env
+    )
+
+    if result.returncode == 0:
+        print("\n✅ Resultados exportados exitosamente!")
+        print("\nArchivos generados en exports/:")
+        print("  - landmarks_complete.csv (formato tabular)")
+        print("  - landmarks_complete.npz (NumPy arrays)")
+        print("  - landmarks_complete.h5 (HDF5 jerárquico)")
+        print("  - summary.json (estadísticas)")
+        print("\nConsulta exports/README.md para guía de uso")
+        return True
+    else:
+        print("\n❌ Error al exportar resultados")
+        return False
+
+
+def validate_exports():
+    """
+    Validar integridad de los archivos exportados
+    """
+    print("\n🔍 Validando integridad de exports...")
+
+    exports_dir = Path("exports")
+    required_files = [
+        "landmarks_complete.csv",
+        "landmarks_complete.npz",
+        "landmarks_complete.h5",
+        "summary.json"
+    ]
+
+    all_valid = True
+
+    for filename in required_files:
+        filepath = exports_dir / filename
+        if not filepath.exists():
+            print(f"❌ Faltante: {filename}")
+            all_valid = False
+        else:
+            size_mb = filepath.stat().st_size / 1024 / 1024
+            print(f"✓ {filename} ({size_mb:.2f} MB)")
+
+    if all_valid:
+        print("\n✅ Todos los exports están presentes")
+
+        # Validar carga de cada formato
+        print("\n🔍 Verificando carga de archivos...")
+
+        try:
+            import pandas as pd
+            df = pd.read_csv(exports_dir / "landmarks_complete.csv")
+            print(f"✓ CSV: {len(df)} filas, {len(df.columns)} columnas")
+        except Exception as e:
+            print(f"❌ Error al cargar CSV: {e}")
+            all_valid = False
+
+        try:
+            import numpy as np
+            data = np.load(exports_dir / "landmarks_complete.npz", allow_pickle=True)
+            print(f"✓ NPZ: {len(data.files)} arrays")
+            data.close()
+        except Exception as e:
+            print(f"❌ Error al cargar NPZ: {e}")
+            all_valid = False
+
+        try:
+            import h5py
+            with h5py.File(exports_dir / "landmarks_complete.h5", 'r') as f:
+                print(f"✓ HDF5: {len(list(f.keys()))} grupos principales")
+        except Exception as e:
+            print(f"❌ Error al cargar HDF5: {e}")
+            all_valid = False
+
+        try:
+            import json
+            with open(exports_dir / "summary.json", 'r') as f:
+                summary = json.load(f)
+                print(f"✓ JSON: {summary['total_samples']} muestras, "
+                      f"error={summary['global_statistics']['mean']:.2f}px")
+        except Exception as e:
+            print(f"❌ Error al cargar JSON: {e}")
+            all_valid = False
+
+    if all_valid:
+        print("\n✅ Todos los exports son válidos y cargables")
+        return True
+    else:
+        print("\n❌ Algunos exports tienen problemas")
+        return False
+
+
 def main():
     """Función principal"""
     parser = argparse.ArgumentParser(description='Proyecto de regresión de landmarks')
@@ -721,7 +898,11 @@ def main():
         'train_geometric_complete', # Alias para train_geometric_final
         'evaluate_geometric',      # Evaluar con métricas geométricas
         'analyze_geometric',       # Análizar mejoras geométricas
-        'validate_geometric'       # Validación geométrica exhaustiva
+        'validate_geometric',      # Validación geométrica exhaustiva
+        # Comandos de exportación y análisis de resultados
+        'predict_all',     # Predecir landmarks para todo el dataset (956 imágenes)
+        'export_results',  # Exportar resultados a CSV, NPZ, HDF5
+        'validate_exports' # Validar integridad de exports
     ], help='Comando a ejecutar')
 
     parser.add_argument('--checkpoint', type=str,
@@ -815,6 +996,19 @@ def main():
     elif args.command == 'validate_geometric':
         checkpoint = args.checkpoint or 'checkpoints/geometric_final.pt'
         if not validate_geometric_comprehensive(checkpoint):
+            sys.exit(1)
+
+    # Comandos de exportación y análisis
+    elif args.command == 'predict_all':
+        if not predict_all():
+            sys.exit(1)
+
+    elif args.command == 'export_results':
+        if not export_results():
+            sys.exit(1)
+
+    elif args.command == 'validate_exports':
+        if not validate_exports():
             sys.exit(1)
 
     print("\n✅ Comando ejecutado exitosamente!")

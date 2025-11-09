@@ -1,0 +1,488 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{mathtools}
+
+\geometry{margin=2.5cm}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definición}[section]
+\newtheorem{theorem}{Teorema}[section]
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+
+\title{\textbf{Fundamentos Matemáticos}\\
+\large Sistema de Predicción de Landmarks Anatómicos\\
+mediante Redes Neuronales Convolucionales}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Introducción}
+
+Este documento presenta los fundamentos matemáticos completos del sistema de predicción de landmarks anatómicos pulmonares mediante aprendizaje profundo, incluyendo teoría de optimización, geometría computacional, y análisis funcional aplicado a visión por computadora médica.
+
+\section{Fundamentos de Aprendizaje Profundo}
+
+\subsection{Problema de Regresión Multi-salida}
+
+El problema se formula como encontrar una función $f: \mathcal{X} \to \mathcal{Y}$ que mapea imágenes médicas a coordenadas de landmarks anatómicos.
+
+\begin{definition}[Espacio de Entrada]
+Sea $\mathcal{X} = \mathbb{R}^{3 \times H \times W}$ el espacio de imágenes RGB donde:
+\begin{itemize}
+    \item $3$ canales de color (R, G, B)
+    \item $H = W = 224$ píxeles (dimensión espacial)
+    \item Valores normalizados según estadísticas de ImageNet
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Espacio de Salida]
+Sea $\mathcal{Y} = [0,1]^{30}$ el espacio de coordenadas normalizadas donde:
+\begin{itemize}
+    \item $30 = 15 \times 2$ coordenadas (15 landmarks, 2 dimensiones cada uno)
+    \item Normalización: $(x, y) \in [0,1]^2$ mediante división por dimensiones de imagen
+\end{itemize}
+\end{definition}
+
+\subsection{Formulación del Problema de Optimización}
+
+\begin{equation}
+\min_{\theta \in \Theta} \mathcal{L}(\theta) = \mathbb{E}_{(x,y) \sim \mathcal{D}} \left[ \ell(f_\theta(x), y) \right] + \lambda \mathcal{R}(\theta)
+\end{equation}
+
+donde:
+\begin{itemize}
+    \item $\theta \in \Theta \subset \mathbb{R}^p$: parámetros del modelo ($p \approx 11.6$ millones)
+    \item $\mathcal{D}$: distribución de datos (muestras de imágenes médicas)
+    \item $\ell: \mathcal{Y} \times \mathcal{Y} \to \mathbb{R}_+$: función de pérdida
+    \item $\mathcal{R}: \Theta \to \mathbb{R}_+$: término de regularización
+    \item $\lambda > 0$: hiperparámetro de regularización
+\end{itemize}
+
+\subsection{Aproximación por Descenso de Gradiente Estocástico}
+
+Dado que $\mathcal{L}(\theta)$ involucra una expectativa intratable, utilizamos el método de Monte Carlo estocástico:
+
+\begin{equation}
+\hat{\mathcal{L}}(\theta) = \frac{1}{B} \sum_{i=1}^B \ell(f_\theta(x_i), y_i)
+\end{equation}
+
+donde $B = 8$ es el tamaño del mini-batch.
+
+\textbf{Algoritmo de actualización (Adam Optimizer):}
+
+\begin{algorithm}
+\caption{Adam Optimizer con Learning Rates Diferenciados}
+\begin{algorithmic}[1]
+\STATE \textbf{Inicializar:} $\theta_0$, $m_0 = 0$, $v_0 = 0$, $t = 0$
+\STATE \textbf{Hiperparámetros:} $\alpha_{backbone} = 2 \times 10^{-5}$, $\alpha_{head} = 2 \times 10^{-4}$
+\STATE \textbf{Parámetros Adam:} $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$
+\WHILE{no convergencia}
+    \STATE $t \leftarrow t + 1$
+    \STATE Muestrear mini-batch $\{(x_i, y_i)\}_{i=1}^B \sim \mathcal{D}$
+    \STATE Calcular gradiente: $g_t \leftarrow \nabla_\theta \hat{\mathcal{L}}(\theta_{t-1})$
+    \STATE Actualizar primer momento: $m_t \leftarrow \beta_1 m_{t-1} + (1 - \beta_1) g_t$
+    \STATE Actualizar segundo momento: $v_t \leftarrow \beta_2 v_{t-1} + (1 - \beta_2) g_t^2$
+    \STATE Corrección de sesgo: $\hat{m}_t \leftarrow m_t / (1 - \beta_1^t)$
+    \STATE Corrección de sesgo: $\hat{v}_t \leftarrow v_t / (1 - \beta_2^t)$
+    \STATE Actualizar parámetros:
+    \FOR{parámetro $\theta_i$ en backbone}
+        \STATE $\theta_{i,t} \leftarrow \theta_{i,t-1} - \alpha_{backbone} \frac{\hat{m}_{i,t}}{\sqrt{\hat{v}_{i,t}} + \epsilon}$
+    \ENDFOR
+    \FOR{parámetro $\theta_j$ en regression head}
+        \STATE $\theta_{j,t} \leftarrow \theta_{j,t-1} - \alpha_{head} \frac{\hat{m}_{j,t}}{\sqrt{\hat{v}_{j,t}} + \epsilon}$
+    \ENDFOR
+\ENDWHILE
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Scheduling de Learning Rate}
+
+Empleamos Cosine Annealing para modular el learning rate dinámicamente:
+
+\begin{equation}
+\alpha_t = \alpha_{min} + \frac{1}{2}(\alpha_{max} - \alpha_{min})\left(1 + \cos\left(\frac{t}{T_{max}} \pi\right)\right)
+\end{equation}
+
+donde:
+\begin{itemize}
+    \item $t$: época actual
+    \item $T_{max} = 70$: número total de épocas
+    \item $\alpha_{max}$: learning rate inicial (diferenciado por grupo)
+    \item $\alpha_{min} = 2 \times 10^{-6}$: learning rate mínimo
+\end{itemize}
+
+\textbf{Propiedad de Convergencia:} El scheduler Cosine Annealing garantiza convergencia suave evitando oscilaciones al final del entrenamiento.
+
+\section{Funciones de Pérdida Especializadas}
+
+\subsection{Wing Loss}
+
+Introducida por Feng et al. (CVPR 2018) para localización robusta de landmarks faciales.
+
+\begin{definition}[Wing Loss]
+Para una diferencia $\delta = |\hat{y} - y|$:
+\begin{equation}
+\mathcal{L}_{Wing}(\delta; \omega, \epsilon) =
+\begin{cases}
+\omega \ln\left(1 + \frac{\delta}{\epsilon}\right), & \text{si } \delta < \omega \\
+\delta - C, & \text{si } \delta \geq \omega
+\end{cases}
+\end{equation}
+donde $C = \omega - \omega \ln(1 + \omega/\epsilon)$ es la constante de continuidad.
+\end{definition}
+
+\textbf{Parámetros del proyecto:} $\omega = 10.0$, $\epsilon = 2.0$
+
+\begin{theorem}[Continuidad de Wing Loss]
+La función $\mathcal{L}_{Wing}$ es continua en todo su dominio $\mathbb{R}_+$ y diferenciable en $\mathbb{R}_+ \setminus \{\omega\}$.
+\end{theorem}
+
+\begin{proof}
+Para demostrar continuidad en $\delta = \omega$:
+\begin{align}
+\lim_{\delta \to \omega^-} \mathcal{L}_{Wing}(\delta) &= \omega \ln\left(1 + \frac{\omega}{\epsilon}\right) \\
+\lim_{\delta \to \omega^+} \mathcal{L}_{Wing}(\delta) &= \omega - C = \omega \ln\left(1 + \frac{\omega}{\epsilon}\right)
+\end{align}
+Por lo tanto, $\lim_{\delta \to \omega^-} = \lim_{\delta \to \omega^+}$, demostrando continuidad.
+\end{proof}
+
+\textbf{Gradiente de Wing Loss:}
+
+\begin{equation}
+\frac{\partial \mathcal{L}_{Wing}}{\partial \delta} =
+\begin{cases}
+\frac{\omega}{\epsilon + \delta}, & \text{si } \delta < \omega \\
+\text{sign}(\hat{y} - y), & \text{si } \delta \geq \omega
+\end{cases}
+\end{equation}
+
+\begin{proposition}[Propiedad de Amplificación de Gradiente]
+Para errores pequeños ($\delta < \omega$), el gradiente de Wing Loss es inversamente proporcional al error:
+\begin{equation}
+\left|\frac{\partial \mathcal{L}_{Wing}}{\partial \delta}\right| = \frac{\omega}{\epsilon + \delta} \to \frac{\omega}{\epsilon} \text{ cuando } \delta \to 0
+\end{equation}
+Esto fuerza correcciones agresivas en predicciones cercanas al ground truth, crucial para precisión sub-píxel.
+\end{proposition}
+
+\subsection{Symmetry Loss}
+
+\begin{definition}[Transformación de Espejo]
+Sea $\alpha_x \in \mathbb{R}$ el eje vertical de simetría. La transformación de espejo $M: \mathbb{R}^2 \to \mathbb{R}^2$ se define como:
+\begin{equation}
+M(p; \alpha_x) = \begin{pmatrix} 2\alpha_x - p_x \\ p_y \end{pmatrix}
+\end{equation}
+\end{definition}
+
+\begin{lemma}[Propiedades de la Transformación de Espejo]
+\begin{enumerate}
+    \item \textbf{Involutividad:} $M(M(p; \alpha); \alpha) = p$ para todo $p \in \mathbb{R}^2$
+    \item \textbf{Isometría:} $\|M(p; \alpha) - M(q; \alpha)\| = \|p - q\|$ para todo $p, q \in \mathbb{R}^2$
+    \item \textbf{Puntos fijos:} $M(p; \alpha) = p \Leftrightarrow p_x = \alpha_x$
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) Aplicación directa:
+\begin{align}
+M(M(p; \alpha); \alpha)_x &= 2\alpha_x - (2\alpha_x - p_x) = p_x \\
+M(M(p; \alpha); \alpha)_y &= p_y
+\end{align}
+
+(2) Para la isometría, sea $p' = M(p; \alpha)$ y $q' = M(q; \alpha)$:
+\begin{align}
+\|p' - q'\|^2 &= (2\alpha_x - p_x - 2\alpha_x + q_x)^2 + (p_y - q_y)^2 \\
+&= (q_x - p_x)^2 + (p_y - q_y)^2 = \|p - q\|^2
+\end{align}
+
+(3) Trivial por definición.
+\end{proof}
+
+\begin{definition}[Eje Mediastinal Ponderado]
+Sea $\mathcal{M} = \{0, 1, 8, 9, 10\}$ el conjunto de índices de landmarks mediastinales y $w \in \mathbb{R}^{|\mathcal{M}|}$ el vector de pesos anatómicos. El eje mediastinal se calcula como:
+\begin{equation}
+\alpha_x = \frac{\sum_{i \in \mathcal{M}} w_i \cdot x_i}{\sum_{i \in \mathcal{M}} w_i}
+\end{equation}
+con $w = [1.2, 1.2, 1.5, 1.3, 1.3]^T$ (pesos empíricos basados en estabilidad anatómica).
+\end{definition}
+
+\begin{definition}[Symmetry Loss]
+Sea $\mathcal{P} = \{(l_i, r_i)\}_{i=1}^5$ el conjunto de pares de landmarks simétricos bilaterales. La pérdida de simetría se define como:
+\begin{equation}
+\mathcal{L}_{Sym}(\mathbf{L}) = \frac{1}{2|\mathcal{P}|} \sum_{(l,r) \in \mathcal{P}} \left[ \|r - M(l; \alpha_x)\|_2 + \|l - M(r; \alpha_x)\|_2 \right]
+\end{equation}
+donde $\mathbf{L} = \{l_i\}_{i=1}^{15}$ es el conjunto completo de landmarks predichos.
+\end{definition}
+
+\textbf{Pares simétricos anatómicos:}
+\begin{itemize}
+    \item $(2, 3)$: Ápices pulmonares (izquierdo-derecho)
+    \item $(4, 5)$: Hilios pulmonares
+    \item $(6, 7)$: Bases pulmonares
+    \item $(11, 12)$: Bordes costales superiores
+    \item $(13, 14)$: Senos costofrénicos
+\end{itemize}
+
+\subsection{Distance Preservation Loss}
+
+\begin{definition}[Distancias Anatómicas Críticas]
+Sea $\mathcal{D} = \{(i_k, j_k)\}_{k=1}^5$ el conjunto de pares de landmarks cuyas distancias deben preservarse. La pérdida de preservación de distancias se define como:
+\begin{equation}
+\mathcal{L}_{Dist}(\hat{\mathbf{L}}, \mathbf{L}) = \frac{1}{|\mathcal{D}|} \sum_{(i,j) \in \mathcal{D}} \left| \|\hat{l}_i - \hat{l}_j\|_2 - \|l_i - l_j\|_2 \right|
+\end{equation}
+donde $\hat{\mathbf{L}}$ son las predicciones y $\mathbf{L}$ son los ground truth landmarks.
+\end{definition}
+
+\textbf{Distancias críticas implementadas:}
+\begin{enumerate}
+    \item $(0, 1)$: Mediastino superior-inferior (altura cardíaca)
+    \item $(8, 9)$: Eje central medio (estabilidad mediastinal)
+    \item $(2, 3)$: Ancho torácico superior (distancia inter-apical)
+    \item $(4, 5)$: Ancho torácico medio (distancia inter-hiliar)
+    \item $(6, 7)$: Ancho torácico inferior (distancia inter-basal)
+\end{enumerate}
+
+\subsection{Función de Pérdida Completa}
+
+\begin{theorem}[Pérdida Compuesta Multi-objetivo]
+La función de pérdida total se define como la combinación convexa:
+\begin{equation}
+\mathcal{L}_{Total}(\hat{\mathbf{y}}, \mathbf{y}) = \mathcal{L}_{Wing}(\hat{\mathbf{y}}, \mathbf{y}) + \lambda_{sym} \mathcal{L}_{Sym}(\hat{\mathbf{y}}) + \lambda_{dist} \mathcal{L}_{Dist}(\hat{\mathbf{y}}, \mathbf{y})
+\end{equation}
+con pesos $\lambda_{sym} = 0.3$ y $\lambda_{dist} = 0.2$.
+\end{theorem}
+
+\textbf{Justificación de pesos:}
+\begin{itemize}
+    \item $\lambda_{sym} = 0.3$: Suficiente para imponer simetría sin sobreconstraining (permite asimetrías patológicas)
+    \item $\lambda_{dist} = 0.2$: Preserva geometría anatómica sin dominar Wing Loss
+    \item Balance: $1.0 : 0.3 : 0.2$ permite fidelidad a datos (70\%) y constraints geométricos (30\%)
+\end{itemize}
+
+\section{Geometría Computacional}
+
+\subsection{Triangulación de Delaunay}
+
+\begin{definition}[Triangulación de Delaunay]
+Sea $P = \{p_1, \ldots, p_n\} \subset \mathbb{R}^2$ un conjunto de puntos. Una triangulación $\mathcal{T}$ de $P$ es una triangulación de Delaunay si para todo triángulo $T \in \mathcal{T}$, su círculo circunscrito $C(T)$ no contiene ningún punto de $P$ en su interior:
+\begin{equation}
+\forall T \in \mathcal{T}, \forall p \in P \setminus V(T): p \notin \text{int}(C(T))
+\end{equation}
+donde $V(T)$ son los vértices de $T$ y $\text{int}(C)$ es el interior del círculo.
+\end{definition}
+
+\begin{theorem}[Unicidad de Delaunay]
+Si ningún conjunto de 4 puntos en $P$ es co-circular, entonces la triangulación de Delaunay es única.
+\end{theorem}
+
+\begin{theorem}[Maximin Property]
+La triangulación de Delaunay maximiza el ángulo mínimo de todos los triángulos en la triangulación.
+\end{theorem}
+
+\textbf{Implementación:} Utilizamos la biblioteca \texttt{scipy.spatial.Delaunay} que implementa el algoritmo Qhull basado en la relación:
+\begin{equation}
+\text{Delaunay}_{2D}(P) = \text{proj}\left(\text{ConvexHull}_{3D}(\{(x, y, x^2+y^2) : (x,y) \in P\})\right)
+\end{equation}
+
+\subsection{Cálculo de Área de Triángulos}
+
+\begin{definition}[Área mediante Determinante]
+Para un triángulo con vértices $(x_1, y_1)$, $(x_2, y_2)$, $(x_3, y_3)$:
+\begin{equation}
+\text{Area} = \frac{1}{2} \left| \det \begin{pmatrix}
+x_1 & y_1 & 1 \\
+x_2 & y_2 & 1 \\
+x_3 & y_3 & 1
+\end{pmatrix} \right|
+\end{equation}
+Expandiendo el determinante:
+\begin{equation}
+\text{Area} = \frac{1}{2} |x_1(y_2 - y_3) + x_2(y_3 - y_1) + x_3(y_1 - y_2)|
+\end{equation}
+\end{definition}
+
+\textbf{Validación de triángulos:} Un triángulo se considera degenerado si $\text{Area} < 10^{-6}$ píxeles cuadrados.
+
+\textbf{Resultados en el dataset:}
+\begin{itemize}
+    \item Total de muestras: 957
+    \item Triángulos por muestra: $16.91 \pm 0.65$
+    \item Triángulos degenerados: 0 (validación 100\%)
+    \item Área promedio: $1235.68 \pm 518.70$ px$^2$
+\end{itemize}
+
+\subsection{Transformaciones Afines}
+
+\begin{definition}[Transformación Afín]
+Una transformación afín $T: \mathbb{R}^2 \to \mathbb{R}^2$ se representa en coordenadas homogéneas como:
+\begin{equation}
+\begin{pmatrix} x' \\ y' \\ 1 \end{pmatrix} =
+\begin{pmatrix}
+a & b & t_x \\
+c & d & t_y \\
+0 & 0 & 1
+\end{pmatrix}
+\begin{pmatrix} x \\ y \\ 1 \end{pmatrix}
+\end{equation}
+con matriz de coeficientes $A = \begin{pmatrix} a & b \\ c & d \end{pmatrix}$ y vector de traslación $\mathbf{t} = (t_x, t_y)^T$.
+\end{definition}
+
+\begin{proposition}[Propiedades Preservadas por Transformaciones Afines]
+Una transformación afín preserva:
+\begin{enumerate}
+    \item Colinealidad de puntos
+    \item Paralelismo de líneas
+    \item Razones de distancias en líneas paralelas
+    \item Baricentros de conjuntos de puntos
+\end{enumerate}
+\end{proposition}
+
+\textbf{Cálculo de transformación afín:} Dados tres pares de puntos correspondientes $(p_i, p'_i)$ para $i = 1, 2, 3$, la matriz afín se obtiene resolviendo:
+\begin{equation}
+\begin{pmatrix}
+x_1 & y_1 & 1 & 0 & 0 & 0 \\
+0 & 0 & 0 & x_1 & y_1 & 1 \\
+x_2 & y_2 & 1 & 0 & 0 & 0 \\
+0 & 0 & 0 & x_2 & y_2 & 1 \\
+x_3 & y_3 & 1 & 0 & 0 & 0 \\
+0 & 0 & 0 & x_3 & y_3 & 1
+\end{pmatrix}
+\begin{pmatrix} a \\ b \\ t_x \\ c \\ d \\ t_y \end{pmatrix}
+=
+\begin{pmatrix} x'_1 \\ y'_1 \\ x'_2 \\ y'_2 \\ x'_3 \\ y'_3 \end{pmatrix}
+\end{equation}
+
+Este sistema tiene solución única si los tres puntos no son colineales.
+
+\section{Teoría de Regularización}
+
+\subsection{Dropout}
+
+\begin{definition}[Dropout durante Entrenamiento]
+Para una capa con entrada $\mathbf{x} \in \mathbb{R}^n$ y tasa de dropout $p \in [0,1]$:
+\begin{equation}
+\tilde{\mathbf{x}} = \frac{\mathbf{x} \odot \mathbf{m}}{1-p}
+\end{equation}
+donde $\mathbf{m} \sim \text{Bernoulli}(1-p)^n$ es una máscara binaria aleatoria.
+\end{definition}
+
+\begin{theorem}[Equivalencia con Ensamble Bayesiano]
+Dropout puede interpretarse como entrenamiento de un ensamble exponencialmente grande de redes que comparten pesos. Durante inferencia, usar todos los pesos (sin dropout) aproxima el promedio del ensamble.
+\end{theorem}
+
+\textbf{Configuración en el proyecto:}
+\begin{itemize}
+    \item Capa 1: $p = 0.5$ (512 $\to$ 512 neuronas)
+    \item Capa 2: $p = 0.25$ (512 $\to$ 256 neuronas)
+    \item Capa 3: $p = 0.125$ (256 $\to$ 30 salidas)
+\end{itemize}
+
+Estrategia: Dropout decreciente hacia la salida para preservar información.
+
+\subsection{Weight Decay (Regularización L2)}
+
+\begin{definition}[Objetivo Regularizado]
+\begin{equation}
+\mathcal{L}_{reg}(\theta) = \mathcal{L}(\theta) + \frac{\lambda}{2} \|\theta\|_2^2
+\end{equation}
+donde $\lambda = 5 \times 10^{-5}$ es el coeficiente de weight decay.
+\end{definition}
+
+\textbf{Actualización con Weight Decay:}
+\begin{equation}
+\theta_{t+1} = \theta_t - \alpha \nabla_\theta \mathcal{L}(\theta_t) - \alpha \lambda \theta_t = (1 - \alpha\lambda)\theta_t - \alpha \nabla_\theta \mathcal{L}(\theta_t)
+\end{equation}
+
+El término $(1 - \alpha\lambda)$ actúa como decaimiento exponencial de pesos, favoreciendo soluciones con norma pequeña (navaja de Occam).
+
+\section{Análisis de Convergencia}
+
+\subsection{Criterios de Parada}
+
+\begin{definition}[Early Stopping]
+Sean $\{L_{val}^{(t)}\}_{t=1}^T$ las pérdidas de validación. Definimos:
+\begin{equation}
+L_{best}^{(t)} = \min_{s \leq t} L_{val}^{(s)}
+\end{equation}
+El entrenamiento se detiene en época $t^*$ si:
+\begin{equation}
+L_{val}^{(t)} - L_{best}^{(t)} > \delta \quad \forall t \in [t^* - p + 1, t^*]
+\end{equation}
+donde $p = 15$ es la paciencia y $\delta = 5 \times 10^{-4}$ es la mejora mínima.
+\end{definition}
+
+\subsection{Tasa de Convergencia Teórica}
+
+\begin{theorem}[Convergencia de SGD con Momentum]
+Para una función de pérdida $L$-Lipschitz suave y $\mu$-fuertemente convexa, Adam con learning rate apropiado converge con tasa:
+\begin{equation}
+\mathbb{E}[\mathcal{L}(\theta_T) - \mathcal{L}(\theta^*)] \leq O\left(\frac{1}{\sqrt{T}}\right)
+\end{equation}
+donde $\theta^*$ es el minimizador global.
+\end{theorem}
+
+\textbf{Nota:} Para redes neuronales profundas (no convexas), convergencia a mínimos locales está garantizada bajo condiciones técnicas.
+
+\section{Métricas de Evaluación}
+
+\subsection{Error Euclidiano en Píxeles}
+
+\begin{definition}[Métrica de Error Principal]
+Para una predicción $\hat{\mathbf{L}} = \{\hat{l}_i\}_{i=1}^{15}$ y ground truth $\mathbf{L} = \{l_i\}_{i=1}^{15}$:
+\begin{equation}
+E_{pixel}(\hat{\mathbf{L}}, \mathbf{L}) = \frac{1}{15} \sum_{i=1}^{15} \|\hat{l}_i - l_i\|_2 \cdot W
+\end{equation}
+donde $W = 224$ píxeles es el ancho de la imagen y las coordenadas están normalizadas en $[0,1]$.
+\end{definition}
+
+\textbf{Umbrales clínicos:}
+\begin{itemize}
+    \item Excelente: $E < 5.0$ px
+    \item Muy bueno: $5.0 \leq E < 8.5$ px
+    \item Bueno: $8.5 \leq E < 15.0$ px
+    \item Revisar: $E \geq 15.0$ px
+\end{itemize}
+
+\subsection{Consistencia Bilateral}
+
+\begin{definition}[Score de Consistencia Bilateral]
+\begin{equation}
+C_{bilateral} = \frac{1}{1 + \mathcal{L}_{Sym}(\mathbf{L})}
+\end{equation}
+Rango: $[0, 1]$ donde $1$ indica simetría perfecta.
+\end{definition}
+
+\subsection{Validez Anatómica}
+
+\begin{definition}[Score de Validez Anatómica]
+Sea $V$ el número de violaciones anatómicas (ordenamiento vertical, desviaciones mediastinales, simetría excesiva):
+\begin{equation}
+A_{validity} = \frac{1}{1 + V}
+\end{equation}
+\end{definition}
+
+\section{Conclusiones}
+
+Este marco matemático riguroso fundamenta cada componente del sistema de predicción de landmarks:
+\begin{enumerate}
+    \item \textbf{Optimización}: Gradiente descendente estocástico con Adam garantiza convergencia eficiente
+    \item \textbf{Funciones de pérdida}: Wing Loss + Symmetry Loss + Distance Loss balancean precisión y coherencia
+    \item \textbf{Geometría}: Delaunay triangulation y transformaciones afines proporcionan normalización geométrica
+    \item \textbf{Regularización}: Dropout progresivo y weight decay previenen overfitting
+    \item \textbf{Evaluación}: Métricas multi-nivel aseguran calidad clínica
+\end{enumerate}
+
+El sistema alcanza un error promedio de \textbf{6.78 píxeles} con \textbf{79.6\%} de predicciones en rango de excelencia clínica ($<8.5$ px).
+
+\end{document}

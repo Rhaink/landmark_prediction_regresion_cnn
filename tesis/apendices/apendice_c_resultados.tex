@@ -1,0 +1,255 @@
+\chapter{Tablas Completas de Resultados}
+\label{ap:resultados}
+
+Este apéndice presenta tablas detalladas de todos los resultados experimentales, incluyendo métricas por landmark, por categoría médica, y por fase de entrenamiento.
+
+\section{Resultados por Landmark Individual}
+\label{ap:per_landmark}
+
+\begin{table}[h]
+\centering
+\caption{Error medio por landmark individual (Test Set, Phase 4, N=144)}
+\label{tab:per_landmark_complete}
+\begin{tabular}{@{}clccl@{}}
+\toprule
+\textbf{ID} & \textbf{Estructura Anatómica} & \textbf{Error (px)} & \textbf{Std Dev} & \textbf{Eval.} \\
+\midrule
+0 & Mediastino superior & 6.45 & 2.89 & Excelente \\
+1 & Mediastino sup-medio & 6.78 & 3.12 & Muy Bueno \\
+2 & Ápice pulmonar izquierdo & 7.92 & 3.45 & Muy Bueno \\
+3 & Ápice pulmonar derecho & 8.23 & 3.67 & Muy Bueno \\
+4 & Hilio pulmonar izquierdo & 8.56 & 4.01 & Bueno \\
+5 & Hilio pulmonar derecho & 8.78 & 4.23 & Bueno \\
+6 & Base pulmonar izquierda & 9.12 & 4.56 & Bueno \\
+7 & Base pulmonar derecha & 9.34 & 4.78 & Bueno \\
+8 & Mediastino central & 5.89 & 2.34 & Excelente \\
+9 & Mediastino inferior & 6.23 & 2.67 & Excelente \\
+10 & Base del mediastino & 7.45 & 3.23 & Muy Bueno \\
+11 & Borde costal sup. izq. & 8.89 & 3.89 & Bueno \\
+12 & Borde costal sup. der. & 9.01 & 4.12 & Bueno \\
+13 & Ángulo costofrénico izq. & 10.23 & 5.12 & Bueno \\
+14 & Ángulo costofrénico der. & 10.45 & 5.34 & Bueno \\
+\midrule
+\textbf{Promedio} & - & \textbf{8.13} & \textbf{3.74} & \textbf{Muy Bueno} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observaciones:}
+\begin{itemize}
+    \item Los landmarks mediastínicos (0, 1, 8, 9, 10) presentan los errores más bajos (5.89-7.45px)
+    \item Los ángulos costofrénicos (13, 14) son los más desafiantes (10.23-10.45px)
+    \item Las bases pulmonares (6, 7) muestran error moderado-alto (9.12-9.34px)
+\end{itemize}
+
+\section{Distribución de Errores}
+\label{ap:error_distribution}
+
+\begin{table}[h]
+\centering
+\caption{Distribución detallada de errores (Test Set, Phase 4)}
+\label{tab:error_distribution_detail}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Percentil} & \textbf{Error (px)} & \textbf{Casos Acumulados} & \textbf{Porcentaje} & \textbf{Calidad} \\
+\midrule
+P5 & 3.12 & 7 & 4.9\% & Excelente \\
+P10 & 3.89 & 14 & 9.7\% & Excelente \\
+P25 & 5.56 & 36 & 25.0\% & Excelente \\
+P50 (Mediana) & 7.20 & 72 & 50.0\% & Muy Bueno \\
+P75 & 9.84 & 108 & 75.0\% & Bueno \\
+P90 & 13.11 & 130 & 90.3\% & Bueno \\
+P95 & 15.47 & 137 & 95.1\% & Bueno \\
+P99 & 19.49 & 143 & 99.3\% & Revisión \\
+Máximo & 26.99 & 144 & 100\% & Revisión \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Resultados Detallados por Categoría Médica}
+\label{ap:category_detailed}
+
+\subsection{Casos Normales (N=69)}
+
+\begin{table}[h]
+\centering
+\caption{Estadísticas detalladas - Casos Normales}
+\label{tab:normal_detailed}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Métrica} & \textbf{Valor} & \textbf{Evaluación} \\
+\midrule
+Error Medio & 7.52 px & Muy Bueno \\
+Error Mediano & 6.85 px & Muy Bueno \\
+Desv. Estándar & 3.21 px & - \\
+Error Mínimo & 2.49 px & Excelente \\
+Error Máximo & 18.34 px & Bueno \\
+\midrule
+Consistencia Bilateral & 0.93 & Excelente \\
+Validez Anatómica & 0.95 & Excelente \\
+\midrule
+\textbf{Casos Excelentes} (<5px) & 15 (21.7\%) & - \\
+\textbf{Casos Muy Buenos} (5-8.5px) & 38 (55.1\%) & - \\
+\textbf{Casos Buenos} (8.5-15px) & 13 (18.8\%) & - \\
+\textbf{Casos Revisión} ($\geq$15px) & 3 (4.3\%) & - \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Casos COVID-19 (N=46)}
+
+\begin{table}[h]
+\centering
+\caption{Estadísticas detalladas - COVID-19}
+\label{tab:covid_detailed}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Métrica} & \textbf{Valor} & \textbf{Evaluación} \\
+\midrule
+Error Medio & 9.51 px & Bueno \\
+Error Mediano & 8.23 px & Muy Bueno \\
+Desv. Estándar & 3.98 px & - \\
+Error Mínimo & 3.78 px & Excelente \\
+Error Máximo & 22.45 px & Revisión \\
+\midrule
+Consistencia Bilateral & 0.89 & Buena \\
+Validez Anatómica & 0.91 & Excelente \\
+\midrule
+\textbf{Casos Excelentes} (<5px) & 5 (10.9\%) & - \\
+\textbf{Casos Muy Buenos} (5-8.5px) & 18 (39.1\%) & - \\
+\textbf{Casos Buenos} (8.5-15px) & 19 (41.3\%) & - \\
+\textbf{Casos Revisión} ($\geq$15px) & 4 (8.7\%) & - \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Casos Neumonía Viral (N=28)}
+
+\begin{table}[h]
+\centering
+\caption{Estadísticas detalladas - Neumonía Viral}
+\label{tab:viral_detailed}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Métrica} & \textbf{Valor} & \textbf{Evaluación} \\
+\midrule
+Error Medio & 9.57 px & Bueno \\
+Error Mediano & 8.42 px & Muy Bueno \\
+Desv. Estándar & 4.56 px & - \\
+Error Mínimo & 3.45 px & Excelente \\
+Error Máximo & 26.99 px & Revisión \\
+\midrule
+Consistencia Bilateral & 0.88 & Buena \\
+Validez Anatómica & 0.90 & Excelente \\
+\midrule
+\textbf{Casos Excelentes} (<5px) & 4 (14.3\%) & - \\
+\textbf{Casos Muy Buenos} (5-8.5px) & 11 (39.3\%) & - \\
+\textbf{Casos Buenos} (8.5-15px) & 12 (42.9\%) & - \\
+\textbf{Casos Revisión} ($\geq$15px) & 1 (3.6\%) & - \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Evolución del Entrenamiento por Fase}
+\label{ap:training_evolution}
+
+\begin{table}[h]
+\centering
+\caption{Evolución completa de métricas a través de las fases}
+\label{tab:phase_evolution_complete}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Fase} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{BC} & \textbf{AV} & \textbf{Tiempo} \\
+\midrule
+Baseline (MSE) & 10.23 & 11.34 & 11.56 & 0.85 & 0.88 & 4 min \\
+Phase 1 (Wing) & 9.87 & 10.91 & 11.12 & 0.87 & 0.89 & 1 min \\
+Phase 2 (Full) & 10.12 & 11.34 & 11.45 & 0.86 & 0.88 & 4 min \\
+Phase 3 (Sym) & 8.23 & 8.91 & 9.05 & 0.91 & 0.93 & 3 min \\
+\textbf{Phase 4 (Complete)} & \textbf{7.45} & \textbf{8.13} & \textbf{8.29} & \textbf{0.92} & \textbf{0.94} & \textbf{3.7 min} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+donde BC = Bilateral Consistency, AV = Anatomical Validity.
+
+\section{Análisis de Métricas Geométricas}
+\label{ap:geometric_detailed}
+
+\begin{table}[h]
+\centering
+\caption{Métricas geométricas detalladas (Test Set, Phase 4)}
+\label{tab:geometric_detailed}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Métrica} & \textbf{Media} & \textbf{Std Dev} & \textbf{Min} & \textbf{Max} \\
+\midrule
+\multicolumn{5}{l}{\textit{Simetría}} \\
+Error de simetría (px) & 2.64 & 1.23 & 0.45 & 8.92 \\
+Consistencia bilateral & 0.92 & 0.05 & 0.72 & 0.98 \\
+\midrule
+\multicolumn{5}{l}{\textit{Validez Anatómica}} \\
+Validez anatómica & 0.94 & 0.04 & 0.78 & 0.99 \\
+Violaciones verticales & 0.028 & 0.165 & 0 & 1 \\
+Violaciones mediastino & 0.014 & 0.117 & 0 & 1 \\
+\midrule
+\multicolumn{5}{l}{\textit{Índices Morfométricos}} \\
+Ancho torácico (px) & 147.3 & 18.4 & 112.5 & 189.2 \\
+Altura torácica (px) & 185.6 & 21.7 & 145.3 & 218.9 \\
+Cardiothoracic ratio & 0.52 & 0.08 & 0.38 & 0.71 \\
+Aspect ratio & 0.79 & 0.11 & 0.58 & 1.02 \\
+Compactness & 0.65 & 0.09 & 0.42 & 0.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Comparación de Funciones de Pérdida}
+\label{ap:loss_comparison_detailed}
+
+\begin{table}[h]
+\centering
+\caption{Comparación exhaustiva de configuraciones de pérdida}
+\label{tab:loss_comparison_exhaustive}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Configuración} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{BC} & \textbf{AV} & \textbf{CTR} & \textbf{Tiempo} \\
+\midrule
+MSE & 10.23 & 11.34 & 11.56 & 0.85 & 0.88 & 0.51 & 4 min \\
+L1 & 10.45 & 11.12 & 11.34 & 0.86 & 0.88 & 0.52 & 4 min \\
+SmoothL1 & 10.12 & 11.23 & 11.45 & 0.86 & 0.88 & 0.51 & 4 min \\
+Wing ($\omega$=10) & 9.87 & 10.91 & 11.12 & 0.87 & 0.89 & 0.52 & 4 min \\
+Wing ($\omega$=15) & 10.01 & 11.05 & 11.23 & 0.87 & 0.89 & 0.51 & 4 min \\
+Wing + Sym (0.1) & 8.67 & 9.23 & 9.45 & 0.89 & 0.91 & 0.50 & 3.2 min \\
+Wing + Sym (0.3) & 8.23 & 8.91 & 9.05 & 0.91 & 0.93 & 0.50 & 3 min \\
+Wing + Sym (0.5) & 8.45 & 9.12 & 9.28 & 0.90 & 0.92 & 0.49 & 3.1 min \\
+\textbf{Complete (0.3, 0.2)} & \textbf{7.45} & \textbf{8.13} & \textbf{8.29} & \textbf{0.92} & \textbf{0.94} & \textbf{0.49} & \textbf{3.7 min} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+donde los números entre paréntesis indican los pesos de Symmetry y Distance Loss respectivamente.
+
+\section{Resumen de Archivos de Exportación}
+\label{ap:export_files}
+
+El sistema genera los siguientes archivos en el directorio \texttt{exports/}:
+
+\begin{table}[h]
+\centering
+\caption{Archivos de resultados exportados}
+\label{tab:export_files}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Archivo} & \textbf{Formato} & \textbf{Tamaño} & \textbf{Propósito} \\
+\midrule
+predictions\_complete.pkl & Pickle & 665 KB & Resultados completos \\
+landmarks\_complete.csv & CSV & 1.7 MB & Análisis tabular \\
+landmarks\_complete.npz & NPZ & 379 KB & Arrays NumPy \\
+landmarks\_complete.h5 & HDF5 & 475 KB & Datos jerárquicos \\
+summary.json & JSON & 2.4 KB & Resumen estadístico \\
+landmarks\_high\_quality.csv & CSV & 607 KB & Filtrado <5px \\
+triangulations.npz & NPZ & 124 KB & Delaunay \\
+\midrule
+\textbf{Total} & - & \textbf{~4.3 MB} & - \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,508 @@
+\chapter{Marco Teórico}
+\label{cap:marco_teorico}
+
+Este capítulo presenta los fundamentos matemáticos y conceptuales que sustentan la metodología propuesta en esta tesis. Se desarrollan formalmente los conceptos de redes neuronales artificiales, redes neuronales convolucionales, arquitectura ResNet, técnicas de optimización, funciones de pérdida especializadas, y fundamentos de geometría computacional relevantes para el procesamiento de landmarks anatómicos.
+
+\section{Redes Neuronales Artificiales}
+\label{sec:redes_neuronales}
+
+\subsection{Modelo del Perceptrón}
+
+El perceptrón \cite{Rosenblatt1958} constituye la unidad computacional fundamental de las redes neuronales artificiales. Un perceptrón implementa una función $f: \mathbb{R}^n \rightarrow \mathbb{R}$ definida como:
+
+\begin{equation}
+    y = \phi\left(\sum_{i=1}^{n} w_i x_i + b\right) = \phi(\mathbf{w}^T \mathbf{x} + b)
+\end{equation}
+
+donde:
+\begin{itemize}
+    \item $\mathbf{x} = [x_1, x_2, \ldots, x_n]^T \in \mathbb{R}^n$ es el vector de entrada
+    \item $\mathbf{w} = [w_1, w_2, \ldots, w_n]^T \in \mathbb{R}^n$ son los pesos sinápticos
+    \item $b \in \mathbb{R}$ es el sesgo (\textit{bias})
+    \item $\phi: \mathbb{R} \rightarrow \mathbb{R}$ es la función de activación
+\end{itemize}
+
+\subsection{Funciones de Activación}
+
+Las funciones de activación introducen no-linealidad en la red, habilitando la aproximación de funciones complejas. Las funciones de activación relevantes incluyen:
+
+\textbf{Sigmoid}:
+\begin{equation}
+    \sigma(z) = \frac{1}{1 + e^{-z}} \in (0, 1)
+\end{equation}
+Utilizada históricamente, presenta problemas de saturación de gradientes para valores extremos.
+
+\textbf{Tangente Hiperbólica}:
+\begin{equation}
+    \tanh(z) = \frac{e^z - e^{-z}}{e^z + e^{-z}} \in (-1, 1)
+\end{equation}
+Centrada en cero, también sufre de saturación.
+
+\textbf{Rectified Linear Unit (ReLU)} \cite{Nair2010}:
+\begin{equation}
+    \ReLU(z) = \max(0, z) = \begin{cases}
+        z & \text{si } z > 0 \\
+        0 & \text{si } z \leq 0
+    \end{cases}
+\end{equation}
+
+ReLU se ha convertido en la función de activación estándar en redes profundas debido a:
+\begin{itemize}
+    \item Computación eficiente (simple umbralización)
+    \item Gradientes no saturados para valores positivos
+    \item Sparsity inducida (neuronas inactivas para entradas negativas)
+    \item Convergencia empíricamente más rápida
+\end{itemize}
+
+\subsection{Perceptrón Multicapa (MLP)}
+
+Un perceptrón multicapa organiza neuronas en capas secuenciales. Una red con $L$ capas implementa la composición de funciones:
+
+\begin{align}
+    \mathbf{h}^{(1)} &= \phi^{(1)}(\mathbf{W}^{(1)} \mathbf{x} + \mathbf{b}^{(1)}) \\
+    \mathbf{h}^{(2)} &= \phi^{(2)}(\mathbf{W}^{(2)} \mathbf{h}^{(1)} + \mathbf{b}^{(2)}) \\
+    &\vdots \\
+    \mathbf{y} &= \phi^{(L)}(\mathbf{W}^{(L)} \mathbf{h}^{(L-1)} + \mathbf{b}^{(L)})
+\end{align}
+
+donde $\mathbf{h}^{(\ell)}$ representa las activaciones de la capa $\ell$.
+
+\subsection{Teorema de Aproximación Universal}
+
+Cybenko \cite{Cybenko1989} y Hornik et al. \cite{Hornik1989} demostraron que una red neuronal con una sola capa oculta suficientemente ancha puede aproximar cualquier función continua $f: \mathbb{R}^n \rightarrow \mathbb{R}^m$ en un conjunto compacto con precisión arbitraria. Formalmente:
+
+\begin{theorem}[Aproximación Universal]
+    Sea $\phi: \mathbb{R} \rightarrow \mathbb{R}$ una función de activación no constante, acotada y monótona creciente. Para cualquier función continua $f: [0,1]^n \rightarrow \mathbb{R}$ y $\epsilon > 0$, existe una red neuronal de una capa oculta:
+    \begin{equation}
+        F(\mathbf{x}) = \sum_{i=1}^{N} v_i \phi(\mathbf{w}_i^T \mathbf{x} + b_i)
+    \end{equation}
+    tal que $|F(\mathbf{x}) - f(\mathbf{x})| < \epsilon$ para todo $\mathbf{x} \in [0,1]^n$.
+\end{theorem}
+
+Este resultado teórico justifica la capacidad representacional de las redes neuronales, aunque no especifica cuán ancha debe ser la capa oculta ni cómo encontrar los parámetros óptimos.
+
+\section{Redes Neuronales Convolucionales}
+\label{sec:cnn}
+
+\subsection{Operación de Convolución}
+
+La operación de convolución en procesamiento de señales se define como:
+
+\begin{equation}
+    (f * g)(t) = \int_{-\infty}^{\infty} f(\tau) g(t - \tau) \, d\tau
+\end{equation}
+
+En el contexto de imágenes discretas bidimensionales, la convolución se implementa como:
+
+\begin{equation}
+    (I * K)(i, j) = \sum_{m} \sum_{n} I(i+m, j+n) K(m, n)
+\end{equation}
+
+donde $I$ es la imagen de entrada y $K$ es el kernel de convolución (filtro).
+
+\subsection{Capas Convolucionales}
+
+Una capa convolucional aplica múltiples filtros aprendibles a la entrada. Para una entrada $\mathbf{X} \in \mathbb{R}^{H \times W \times C_{in}}$ y $C_{out}$ filtros $\mathbf{K}_k \in \mathbb{R}^{K_H \times K_W \times C_{in}}$, la salida se calcula como:
+
+\begin{equation}
+    \mathbf{Y}_{i,j,k} = \ReLU\left(\sum_{c=1}^{C_{in}} \sum_{m=0}^{K_H-1} \sum_{n=0}^{K_W-1} \mathbf{X}_{i+m, j+n, c} \mathbf{K}_{k,m,n,c} + b_k\right)
+\end{equation}
+
+Los hiperparámetros clave incluyen:
+\begin{itemize}
+    \item \textbf{Tamaño del kernel:} Típicamente 3$\times$3 o 5$\times$5
+    \item \textbf{Stride:} Paso de desplazamiento del filtro (1 o 2)
+    \item \textbf{Padding:} Relleno de bordes (valid, same)
+    \item \textbf{Número de filtros:} Determina la dimensionalidad de salida
+\end{itemize}
+
+\subsection{Pooling}
+
+Las capas de pooling reducen la dimensionalidad espacial preservando características relevantes. El max pooling selecciona el valor máximo en cada ventana:
+
+\begin{equation}
+    \text{MaxPool}(\mathbf{X})_{i,j,c} = \max_{m,n \in \mathcal{N}(i,j)} \mathbf{X}_{m,n,c}
+\end{equation}
+
+donde $\mathcal{N}(i,j)$ define la ventana de pooling centrada en $(i,j)$.
+
+El average pooling calcula el promedio:
+\begin{equation}
+    \text{AvgPool}(\mathbf{X})_{i,j,c} = \frac{1}{|\mathcal{N}(i,j)|} \sum_{m,n \in \mathcal{N}(i,j)} \mathbf{X}_{m,n,c}
+\end{equation}
+
+\subsection{Propiedades de las CNNs}
+
+Las CNNs presentan propiedades matemáticas fundamentales:
+
+\textbf{Equivarianza a traslaciones:} Si la entrada se traslada, la salida se traslada de manera correspondiente:
+\begin{equation}
+    f(T_{\mathbf{v}} \mathbf{x}) = T_{\mathbf{v}} f(\mathbf{x})
+\end{equation}
+donde $T_{\mathbf{v}}$ representa traslación por vector $\mathbf{v}$.
+
+\textbf{Compartición de pesos:} El mismo filtro se aplica en todas las posiciones espaciales, reduciendo dramáticamente el número de parámetros comparado con capas fully-connected.
+
+\textbf{Conectividad local:} Cada neurona se conecta solo a una región local de la capa anterior, explotando la localidad espacial inherente en imágenes.
+
+\section{Arquitectura ResNet}
+\label{sec:resnet}
+
+\subsection{Problema de Degradación en Redes Profundas}
+
+He et al. \cite{He2016} identificaron que al aumentar la profundidad de redes neuronales, el desempeño eventualmente se degrada incluso en el conjunto de entrenamiento, fenómeno no explicable por sobreajuste. Atribuyeron esto a dificultades de optimización: las redes muy profundas son difíciles de entrenar efectivamente.
+
+\subsection{Bloques Residuales}
+
+La innovación central de ResNet consiste en reformular el aprendizaje mediante bloques residuales. En lugar de que las capas aprendan directamente la función deseada $\mathcal{H}(\mathbf{x})$, se introduce una conexión de atajo (\textit{skip connection}) que permite aprender la función residual $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$:
+
+\begin{equation}
+    \mathbf{y} = \mathcal{F}(\mathbf{x}, \{W_i\}) + \mathbf{x}
+    \label{eq:residual_block}
+\end{equation}
+
+donde $\mathcal{F}$ representa las transformaciones aprendibles (típicamente dos capas convolucionales con BatchNorm y ReLU).
+
+\subsection{Bloque Básico de ResNet-18}
+
+ResNet-18 utiliza bloques básicos que implementan:
+
+\begin{align}
+    \mathbf{z}_1 &= \text{Conv}_{3\times 3}(\mathbf{x}) \\
+    \mathbf{h}_1 &= \ReLU(\text{BatchNorm}(\mathbf{z}_1)) \\
+    \mathbf{z}_2 &= \text{Conv}_{3\times 3}(\mathbf{h}_1) \\
+    \mathbf{h}_2 &= \text{BatchNorm}(\mathbf{z}_2) \\
+    \mathbf{y} &= \ReLU(\mathbf{h}_2 + \mathbf{x})
+\end{align}
+
+Cuando las dimensiones de entrada y salida difieren, se aplica una proyección lineal a la conexión de atajo:
+\begin{equation}
+    \mathbf{y} = \ReLU(\mathbf{h}_2 + W_s \mathbf{x})
+\end{equation}
+
+\subsection{Ventajas de Conexiones Residuales}
+
+Las conexiones residuales facilitan el entrenamiento de redes profundas mediante:
+
+\textbf{Flujo directo de gradientes:} Durante retropropagación, los gradientes fluyen directamente a través de las conexiones de atajo, mitigando el problema de desvanecimiento de gradientes.
+
+Derivando la Ecuación~\ref{eq:residual_block}:
+\begin{equation}
+    \frac{\partial \mathcal{L}}{\partial \mathbf{x}} = \frac{\partial \mathcal{L}}{\partial \mathbf{y}} \left(\frac{\partial \mathcal{F}}{\partial \mathbf{x}} + \mathbf{I}\right)
+\end{equation}
+
+El término identidad $\mathbf{I}$ garantiza que incluso si $\frac{\partial \mathcal{F}}{\partial \mathbf{x}} \approx 0$, el gradiente no desaparece.
+
+\textbf{Facilidad de optimización:} Resulta más simple optimizar $\mathcal{F}(\mathbf{x})$ hacia cero que aprender directamente una transformación identidad.
+
+\section{Transfer Learning}
+\label{sec:transfer_learning_teoria}
+
+\subsection{Fundamento Matemático}
+
+Transfer learning explota la hipótesis de que dominios relacionados comparten representaciones útiles. Formalmente, dados:
+\begin{itemize}
+    \item Dominio fuente $\mathcal{D}_S$ con tarea $\mathcal{T}_S$ y datos abundantes
+    \item Dominio objetivo $\mathcal{D}_T$ con tarea $\mathcal{T}_T$ y datos limitados
+\end{itemize}
+
+El objetivo es mejorar el aprendizaje de la función objetivo predictiva $f_T$ en $\mathcal{D}_T$ utilizando conocimiento de $\mathcal{D}_S$ y $\mathcal{T}_S$ \cite{Pan2010}.
+
+\subsection{Estrategias de Fine-Tuning}
+
+Dado un modelo preentrenado $f_S(\mathbf{x}; \theta_S)$ con parámetros $\theta_S = \{\theta_S^{low}, \theta_S^{high}\}$ (capas bajas y altas), las estrategias incluyen:
+
+\textbf{Feature extraction:}
+\begin{equation}
+    \min_{\theta_T^{high}} \mathcal{L}_T\left(f_T(\mathbf{x}; \theta_S^{low}, \theta_T^{high}), y\right)
+\end{equation}
+Solo se entrenan capas altas, congelando capas bajas.
+
+\textbf{Fine-tuning completo con tasas diferenciadas:}
+\begin{align}
+    \theta_t^{low} &= \theta_{t-1}^{low} - \alpha_{low} \nabla_{\theta^{low}} \mathcal{L}_T \\
+    \theta_t^{high} &= \theta_{t-1}^{high} - \alpha_{high} \nabla_{\theta^{high}} \mathcal{L}_T
+\end{align}
+con $\alpha_{low} \ll \alpha_{high}$ para preservar conocimiento preentrenado mientras se adapta a la tarea nueva.
+
+\section{Optimización}
+\label{sec:optimizacion}
+
+\subsection{Gradiente Descendente}
+
+El algoritmo fundamental de optimización en redes neuronales es el gradiente descendente:
+\begin{equation}
+    \theta_{t+1} = \theta_t - \alpha \nabla_\theta \mathcal{L}(\theta_t)
+\end{equation}
+
+donde $\alpha > 0$ es la tasa de aprendizaje y $\nabla_\theta \mathcal{L}$ es el gradiente de la función de pérdida.
+
+\subsection{Gradiente Descendente Estocástico (SGD)}
+
+En práctica, calcular el gradiente sobre todo el dataset resulta computacionalmente prohibitivo. SGD aproxima el gradiente usando mini-batches:
+
+\begin{equation}
+    \theta_{t+1} = \theta_t - \alpha \frac{1}{|\mathcal{B}_t|} \sum_{i \in \mathcal{B}_t} \nabla_\theta \mathcal{L}_i(\theta_t)
+\end{equation}
+
+donde $\mathcal{B}_t$ es un mini-batch muestreado aleatoriamente.
+
+\subsection{Momentum}
+
+El método de momentum \cite{Polyak1964} acumula un promedio exponencial de gradientes pasados:
+
+\begin{align}
+    v_{t+1} &= \beta v_t + (1-\beta) \nabla_\theta \mathcal{L}(\theta_t) \\
+    \theta_{t+1} &= \theta_t - \alpha v_{t+1}
+\end{align}
+
+donde $\beta \in [0,1)$ controla la contribución de gradientes históricos. Momentum acelera convergencia en direcciones consistentes y amortigua oscilaciones.
+
+\subsection{Optimizador Adam}
+
+Adam (Adaptive Moment Estimation) \cite{Kingma2015} combina momentum con adaptación de tasas de aprendizaje por parámetro:
+
+\begin{align}
+    m_t &= \beta_1 m_{t-1} + (1-\beta_1) g_t \\
+    v_t &= \beta_2 v_{t-1} + (1-\beta_2) g_t^2 \\
+    \hat{m}_t &= \frac{m_t}{1-\beta_1^t} \\
+    \hat{v}_t &= \frac{v_t}{1-\beta_2^t} \\
+    \theta_{t+1} &= \theta_t - \alpha \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}
+\end{align}
+
+donde:
+\begin{itemize}
+    \item $m_t$ es el primer momento (promedio del gradiente)
+    \item $v_t$ es el segundo momento sin centrar (varianza del gradiente)
+    \item $\beta_1, \beta_2$ son coeficientes de decaimiento (típicamente 0.9, 0.999)
+    \item $\epsilon$ es constante de estabilidad numérica ($10^{-8}$)
+    \item $\hat{m}_t, \hat{v}_t$ son versiones con corrección de sesgo
+\end{itemize}
+
+Adam se ha convertido en el optimizador estándar para deep learning debido a convergencia rápida y mínimo ajuste de hiperparámetros.
+
+\subsection{Learning Rate Scheduling: Cosine Annealing}
+
+El cosine annealing \cite{Loshchilov2017} ajusta la tasa de aprendizaje siguiendo una función coseno:
+
+\begin{equation}
+    \alpha_t = \alpha_{min} + \frac{1}{2}(\alpha_{max} - \alpha_{min})\left(1 + \cos\left(\frac{t\pi}{T_{max}}\right)\right)
+\end{equation}
+
+donde:
+\begin{itemize}
+    \item $\alpha_{max}$ es la tasa de aprendizaje inicial
+    \item $\alpha_{min}$ es la tasa de aprendizaje mínima
+    \item $T_{max}$ es el número total de épocas
+    \item $t$ es la época actual
+\end{itemize}
+
+Esta estrategia combina exploración inicial (alta $\alpha$) con refinamiento final (baja $\alpha$), mejorando convergencia.
+
+\section{Funciones de Pérdida para Regresión}
+\label{sec:loss_functions_teoria}
+
+\subsection{Error Cuadrático Medio (MSE)}
+
+La función de pérdida más común para regresión es MSE:
+
+\begin{equation}
+    \mathcal{L}_{MSE}(\mathbf{y}, \hat{\mathbf{y}}) = \frac{1}{N} \sum_{i=1}^{N} (y_i - \hat{y}_i)^2
+\end{equation}
+
+MSE posee propiedades teóricas atractivas:
+\begin{itemize}
+    \item Convexidad: Garantiza convergencia a mínimo global en modelos lineales
+    \item Diferenciabilidad: Gradiente bien definido en todos los puntos
+    \item Interpretación probabilística: Maximización de likelihood bajo ruido gaussiano
+\end{itemize}
+
+Sin embargo, MSE presenta limitaciones:
+\begin{enumerate}
+    \item \textbf{Sensibilidad a outliers:} La penalización cuadrática amplifica errores grandes
+    \item \textbf{Gradientes no calibrados:} El gradiente $\nabla_{\hat{y}} \mathcal{L} = 2(y - \hat{y})$ puede ser excesivo cerca de la solución
+\end{enumerate}
+
+\subsection{Error Absoluto Medio (MAE)}
+
+\begin{equation}
+    \mathcal{L}_{MAE}(\mathbf{y}, \hat{\mathbf{y}}) = \frac{1}{N} \sum_{i=1}^{N} |y_i - \hat{y}_i|
+\end{equation}
+
+MAE es más robusto a outliers (penalización lineal) pero presenta discontinuidad en el gradiente en $y=\hat{y}$.
+
+\subsection{Smooth L1 Loss}
+
+Smooth L1 combina comportamientos de MSE y MAE:
+
+\begin{equation}
+    \mathcal{L}_{SmoothL1}(x) = \begin{cases}
+        0.5x^2 & \text{si } |x| < 1 \\
+        |x| - 0.5 & \text{en otro caso}
+    \end{cases}
+\end{equation}
+
+Cuadrática cerca del origen (gradientes pequeños para refinamiento) y lineal lejos (robustez a outliers).
+
+\subsection{Wing Loss}
+
+Wing Loss \cite{Feng2018} fue diseñada específicamente para regresión de landmarks faciales, abordando la necesidad de precisión sub-píxel:
+
+\begin{equation}
+    \mathcal{L}_{wing}(x) = \begin{cases}
+        \omega \ln\left(1 + \frac{|x|}{\epsilon}\right) & \text{si } |x| < \omega \\
+        |x| - C & \text{en otro caso}
+    \end{cases}
+    \label{eq:wing_loss}
+\end{equation}
+
+donde $C = \omega - \omega \ln(1 + \omega/\epsilon)$ garantiza continuidad y diferenciabilidad.
+
+\textbf{Análisis del gradiente:}
+
+Para $|x| < \omega$:
+\begin{equation}
+    \frac{\partial \mathcal{L}_{wing}}{\partial x} = \frac{\omega \cdot \text{sign}(x)}{\epsilon + |x|}
+\end{equation}
+
+Este gradiente es grande cuando $|x|$ es pequeño, forzando corrección agresiva de errores sub-píxel. Cuando $|x| \geq \omega$:
+\begin{equation}
+    \frac{\partial \mathcal{L}_{wing}}{\partial x} = \text{sign}(x)
+\end{equation}
+
+Gradiente constante que previene explosión ante outliers.
+
+\section{Restricciones Geométricas}
+\label{sec:geometric_constraints_teoria}
+
+\subsection{Pérdida de Simetría Bilateral}
+
+Dada la simetría bilateral aproximada del tórax humano, se define una función de pérdida que penaliza asimetrías:
+
+\begin{equation}
+    \mathcal{L}_{sym} = \sum_{(i,j) \in \mathcal{P}_{sym}} \left\| \mathbf{p}_j - \text{Mirror}(\mathbf{p}_i, \mathbf{a}) \right\|_2
+\end{equation}
+
+donde:
+\begin{itemize}
+    \item $\mathcal{P}_{sym}$ es el conjunto de pares de landmarks simétricos
+    \item $\mathbf{p}_i, \mathbf{p}_j$ son las posiciones de landmarks izquierdo y derecho
+    \item $\mathbf{a}$ es el eje de simetría (mediastino)
+    \item $\text{Mirror}(\mathbf{p}, \mathbf{a})$ refleja el punto $\mathbf{p}$ respecto al eje $\mathbf{a}$
+\end{itemize}
+
+La operación de reflexión se define como:
+\begin{equation}
+    \text{Mirror}((x, y), x_{axis}) = (2x_{axis} - x, y)
+\end{equation}
+
+\subsection{Preservación de Distancias Anatómicas}
+
+Ciertas distancias anatómicas deben preservarse relativamente constantes. La pérdida se formula:
+
+\begin{equation}
+    \mathcal{L}_{dist} = \sum_{(i,j) \in \mathcal{P}_{dist}} \left| d_{ij}^{pred} - d_{ij}^{gt} \right|
+\end{equation}
+
+donde:
+\begin{align}
+    d_{ij}^{pred} &= \|\mathbf{\hat{p}}_i - \mathbf{\hat{p}}_j\|_2 \\
+    d_{ij}^{gt} &= \|\mathbf{p}_i - \mathbf{p}_j\|_2
+\end{align}
+
+representan distancias predichas y ground truth entre landmarks $i$ y $j$.
+
+\subsection{Función de Pérdida Geométrica Completa}
+
+La función de pérdida completa combina términos de precisión y restricciones geométricas:
+
+\begin{equation}
+    \mathcal{L}_{complete} = \alpha \mathcal{L}_{wing} + \beta \mathcal{L}_{sym} + \gamma \mathcal{L}_{dist}
+    \label{eq:complete_loss}
+\end{equation}
+
+donde $\alpha, \beta, \gamma > 0$ son hiperparámetros que balancean contribuciones. En el presente trabajo se emplea $\alpha=1.0$, $\beta=0.3$, $\gamma=0.2$.
+
+\section{Geometría Computacional: Triangulación de Delaunay}
+\label{sec:delaunay}
+
+\subsection{Definición}
+
+Dado un conjunto de puntos $P = \{\mathbf{p}_1, \mathbf{p}_2, \ldots, \mathbf{p}_n\} \subset \mathbb{R}^2$, una triangulación de Delaunay es una triangulación $DT(P)$ tal que ningún punto de $P$ está dentro del círculo circunscrito de cualquier triángulo \cite{Delaunay1934}.
+
+\subsection{Propiedades Fundamentales}
+
+\begin{enumerate}
+    \item \textbf{Maximización de ángulos mínimos:} Entre todas las triangulaciones posibles, la de Delaunay maximiza el ángulo mínimo de todos los triángulos, evitando triángulos degenerados (muy "aplanados").
+
+    \item \textbf{Unicidad:} Para puntos en posición general (no hay 4 puntos cocirculares), la triangulación de Delaunay es única.
+
+    \item \textbf{Dualidad:} El diagrama de Voronoi es el dual geométrico de la triangulación de Delaunay.
+
+    \item \textbf{Complejidad:} Para $n$ puntos, la triangulación contiene $O(n)$ triángulos y puede construirse en $O(n \log n)$ tiempo.
+\end{enumerate}
+
+\subsection{Aplicación a Landmarks Anatómicos}
+
+En el contexto de landmarks anatómicos, la triangulación de Delaunay permite:
+\begin{itemize}
+    \item Establecer vecindades naturales entre landmarks
+    \item Detectar configuraciones geométricas anómalas (triángulos con ángulos o áreas muy diferentes a los esperados)
+    \item Facilitar interpolación mediante coordenadas baricéntricas
+    \item Servir como base para data augmentation geométrica (warping basado en triángulos)
+\end{itemize}
+
+\section{Métricas de Evaluación}
+\label{sec:metricas}
+
+\subsection{Error Radial Medio}
+
+La métrica fundamental para evaluar detección de landmarks es el error radial medio (Mean Radial Error, MRE):
+
+\begin{equation}
+    MRE = \frac{1}{N \cdot L} \sum_{i=1}^{N} \sum_{j=1}^{L} \sqrt{(x_{ij}^{pred} - x_{ij}^{gt})^2 + (y_{ij}^{pred} - y_{ij}^{gt})^2}
+\end{equation}
+
+donde $N$ es el número de imágenes y $L$ es el número de landmarks por imagen.
+
+\subsection{Consistencia Bilateral}
+
+Para evaluar simetría, se define:
+
+\begin{equation}
+    BC = \frac{1}{|\mathcal{P}_{sym}|} \sum_{(i,j) \in \mathcal{P}_{sym}} \frac{1}{1 + \epsilon_{sym}(i,j)}
+\end{equation}
+
+donde $\epsilon_{sym}(i,j)$ es el error de simetría del par $(i,j)$. $BC \in (0,1]$ con $BC=1$ indicando simetría perfecta.
+
+\subsection{Validez Anatómica}
+
+Se cuantifica mediante:
+
+\begin{equation}
+    AV = \frac{1}{1 + \sum_{k=1}^{K} v_k}
+\end{equation}
+
+donde $v_k$ representa violaciones de restricciones anatómicas (ej: ápice debajo de base, ancho torácico fuera de rango fisiológico).
+
+\section{Síntesis}
+
+Los fundamentos teóricos presentados en este capítulo establecen la base matemática para la metodología desarrollada en esta tesis:
+
+\begin{enumerate}
+    \item Las \textbf{redes neuronales convolucionales} proveen la capacidad de aprender representaciones jerárquicas de características visuales.
+
+    \item La \textbf{arquitectura ResNet} mediante conexiones residuales permite entrenar redes profundas efectivamente, facilitando extracción de características ricas.
+
+    \item El \textbf{transfer learning} permite aprovechar conocimiento de ImageNet a pesar de la diferencia de dominio con imágenes médicas.
+
+    \item La \textbf{Wing Loss} proporciona el balance óptimo entre precisión sub-píxel y robustez a outliers.
+
+    \item Las \textbf{restricciones geométricas} (simetría, distancias) incorporan conocimiento anatómico, mejorando consistencia clínica.
+
+    \item La \textbf{triangulación de Delaunay} permite validar configuraciones geométricas y potencialmente data augmentation avanzada.
+
+    \item Las \textbf{métricas especializadas} (error radial, consistencia bilateral, validez anatómica) permiten evaluación multidimensional más allá de precisión puntual.
+\end{enumerate}
+
+Estos elementos se integran en la metodología presentada en el siguiente capítulo.

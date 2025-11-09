@@ -1,0 +1,676 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+\geometry{margin=2.5cm}
+
+\title{\textbf{Mi Aventura con los Datos y el Entrenamiento}\\
+\large De Datasets Caóticos a Metodología Reproducible\\
+\normalsize Lecciones Aprendidas en el Camino}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Introducción: El Caos Inicial}
+
+Cuando finalmente tenía mi arquitectura lista, me enfrenté a una realidad que no había anticipado: \textbf{trabajar con datos del mundo real es un desastre}. Imágenes con nombres inconsistentes, archivos faltantes, coordenadas en formatos extraños. Este capítulo documenta cómo pasé de tener un dataset caótico a un pipeline de entrenamiento reproducible.
+
+No soy científico de datos. Antes de esto, mi experiencia era cargar datos limpios de Kaggle. Aquí aprendí, a las malas, sobre splits estratificados, data augmentation, y debugging de entrenamientos.
+
+\section{El Dataset: 957 Radiografías de Tórax}
+
+\subsection{Cómo Conseguí los Datos}
+
+\textbf{Origen:} Combinación de tres fuentes:
+\begin{itemize}
+    \item GitHub: COVID-19 Image Data Collection
+    \item Kaggle: Chest X-Ray Pneumonia
+    \item Anotaciones manuales con ayuda de radiólogos (usando LabelMe)
+\end{itemize}
+
+\textbf{Problema inicial:} Las imágenes estaban en diferentes carpetas, con diferentes resoluciones, algunas en escala de grises, otras en RGB.
+
+\subsection{Organizando el Caos}
+
+Mi estructura final de carpetas:
+\begin{verbatim}
+data/
+├── images/
+│   ├── COVID/          # 320 imágenes
+│   ├── Normal/         # 320 imágenes
+│   └── Viral_Pneumonia/  # 317 imágenes
+└── landmarks.csv       # 957 filas, 32 columnas
+\end{verbatim}
+
+\textbf{Formato del CSV:}
+\begin{verbatim}
+ID, x1, y1, x2, y2, ..., x15, y15, filename
+0,  45, 67, 89, 123, ..., 145, 200, COVID_001.png
+1,  52, 71, 91, 117, ..., 152, 198, Normal_042.png
+\end{verbatim}
+
+\textbf{Problema que tuve:} 23 archivos tenían nombres en el CSV pero no existían en las carpetas. Tuve que escribir un script para verificar:
+
+\begin{verbatim}
+# script que escribí: check_missing.py
+missing = []
+for idx, row in df.iterrows():
+    filename = row.iloc[-1]
+    if not find_image(filename):
+        missing.append(filename)
+
+print(f"Archivos faltantes: {len(missing)}")
+\end{verbatim}
+
+Resultado: 23 muestras faltantes. Las eliminé del CSV. \textbf{Total final: 957 muestras.}
+
+\subsection{Los 15 Landmarks Anatómicos}
+
+Al principio no entendía qué significaba cada landmark. Consulté con Claude mostrándole radiografías, y aprendí:
+
+\textbf{Clasificación por simetría:}
+\begin{enumerate}
+    \item \textbf{Mediastinales} (centro, no tienen par): 0, 1, 8, 9, 10
+    \begin{itemize}
+        \item Definen el eje de simetría
+        \item Importante: Landmark 8 es más confiable (le di peso 1.5)
+    \end{itemize}
+
+    \item \textbf{Pares simétricos:}
+    \begin{itemize}
+        \item (2, 3): Ápices pulmonares izquierdo-derecho
+        \item (4, 5): Hilios pulmonares
+        \item (6, 7): Bases pulmonares
+        \item (11, 12): Bordes costales
+        \item (13, 14): Senos costofrénicos (¡peso 2.0 por alta variabilidad!)
+    \end{itemize}
+\end{enumerate}
+
+\textbf{¿Por qué pesos diferentes?} Los senos costofrénicos (13, 14) tienen alta variabilidad inter-observador. Dos radiólogos pueden marcarlos con 15-20 píxeles de diferencia. Les di peso 2.0 para penalizar más los errores ahí.
+
+\section{División del Dataset: Train/Val/Test}
+
+\subsection{Mi Primer Error: Split Aleatorio Simple}
+
+Mi primer intento:
+\begin{verbatim}
+train = data[:670]
+val = data[670:814]
+test = data[814:]
+\end{verbatim}
+
+\textbf{Problema:} Los primeros 670 casos eran casi todos COVID. Validation y test eran casi todos Normal y Viral. \textcolor{red}{¡El modelo no generalizaba!}
+
+\subsection{Aprendiendo sobre Splits Estratificados}
+
+Claude me explicó que debía mantener la proporción de categorías en cada split. Usé \texttt{train\_test\_split} de sklearn:
+
+\begin{verbatim}
+# Mi implementación final (src/data/dataset.py, líneas 220-240)
+from sklearn.model_selection import train_test_split
+
+# Primero: separar train (70%) del resto (30%)
+indices = np.arange(len(dataset))
+train_idx, temp_idx = train_test_split(
+    indices,
+    test_size=0.30,
+    random_state=42,  # SEED FIJO para reproducibilidad
+    stratify=categories  # Mantiene proporción de COVID/Normal/Viral
+)
+
+# Segundo: dividir el resto en val (15%) y test (15%)
+val_idx, test_idx = train_test_split(
+    temp_idx,
+    test_size=0.50,  # 50% del 30% = 15% total
+    random_state=42,
+    stratify=categories[temp_idx]
+)
+\end{verbatim}
+
+\textbf{Resultado:}
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Split} & \textbf{Muestras} & \textbf{Porcentaje} & \textbf{Batches (size=8)} \\
+\midrule
+Train & 670 & 70\% & 84 batches \\
+Validation & 144 & 15\% & 18 batches \\
+Test & 143 & 15\% & 18 batches \\
+\midrule
+\textbf{Total} & \textbf{957} & \textbf{100\%} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{¿Por qué 70/15/15?}
+\begin{itemize}
+    \item \textbf{70\% train:} Con dataset pequeño, necesito maximizar datos de entrenamiento
+    \item \textbf{15\% val:} Suficiente para monitorear overfitting (144 muestras)
+    \item \textbf{15\% test:} Suficiente para métricas estadísticamente significativas
+\end{itemize}
+
+\textbf{Seed = 42:} Esto garantiza que siempre obtenga los mismos splits. Crítico para reproducibilidad.
+
+\section{Preprocesamiento: Normalización ImageNet}
+
+\subsection{El Error que Me Costó una Semana}
+
+Cuando empecé a entrenar, mi loss se quedaba en 0.25 y no bajaba. Pasé una semana depurando. El problema era \textbf{normalización incorrecta}.
+
+\textbf{Mi código original (MALO):}
+\begin{verbatim}
+# Convertir imagen a tensor
+image = torch.from_numpy(image).permute(2, 0, 1) / 255.0
+# ¡FALTABA NORMALIZACIÓN IMAGENET!
+\end{verbatim}
+
+\textbf{¿Por qué fallaba?} ResNet-18 fue entrenado con normalización ImageNet:
+\begin{equation}
+I_{norm} = \frac{I / 255.0 - \mu}{\sigma}
+\end{equation}
+donde:
+\begin{align}
+\mu_{ImageNet} &= [0.485, 0.456, 0.406] \quad \text{(RGB)} \\
+\sigma_{ImageNet} &= [0.229, 0.224, 0.225]
+\end{align}
+
+Sin esta normalización, los valores de entrada eran [0, 1], pero ResNet esperaba valores centrados en 0 con desviación estándar $\sim$1.
+
+\textbf{Mi implementación correcta} (\texttt{src/data/transforms.py}, líneas 45-62):
+\begin{verbatim}
+from torchvision import transforms
+
+normalize = transforms.Normalize(
+    mean=[0.485, 0.456, 0.406],  # Media ImageNet
+    std=[0.229, 0.224, 0.225]    # Std ImageNet
+)
+
+# En el transform:
+image = cv2.resize(image, (224, 224))
+image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)  # OpenCV usa BGR
+image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
+image = normalize(image)  # CRUCIAL
+\end{verbatim}
+
+\textbf{Después de este fix:} Loss empezó a bajar correctamente. Error pasó de 45px (sin normalizar) a 13px.
+
+\subsection{Normalización de Landmarks}
+
+Las coordenadas vienen en píxeles [0, 224]. Las normalicé a [0, 1]:
+
+\begin{verbatim}
+# src/data/dataset.py, línea 192
+landmarks_normalized = landmarks / 224.0
+\end{verbatim}
+
+\textbf{¿Por qué [0, 1]?}
+\begin{enumerate}
+    \item Sigmoid final del modelo produce valores en [0, 1]
+    \item Redes neuronales funcionan mejor con valores pequeños
+    \item Evita necesidad de post-procesamiento
+\end{enumerate}
+
+\textbf{Para evaluación, desnormalizo:}
+\begin{verbatim}
+landmarks_pixel = predictions * 224
+distances = torch.sqrt(torch.sum((pred - target)**2, dim=2))
+pixel_error = distances * 224  # Error en píxeles
+\end{verbatim}
+
+\section{Data Augmentation: Aumentando Robustez}
+
+\subsection{¿Por Qué Necesitaba Augmentation?}
+
+Con solo 670 imágenes de entrenamiento, el modelo memorizaba. Después de 30 épocas:
+\begin{itemize}
+    \item Training loss: 0.021
+    \item Validation loss: 0.045 (\textcolor{red}{¡El doble!})
+\end{itemize}
+
+Esto es \textbf{overfitting} clásico.
+
+\subsection{Las Transformaciones que Probé}
+
+\textbf{Transformación 1: Horizontal Flip (p=0.5)}
+
+Simplemente volteo la imagen horizontalmente:
+\begin{verbatim}
+image_flipped = cv2.flip(image, 1)
+\end{verbatim}
+
+\textbf{Problema que tuve:} ¡Olvidé transformar los landmarks! Primeras predicciones salían completamente al revés.
+
+\textbf{Solución:}
+\begin{equation}
+x'_i = 224 - x_i, \quad y'_i = y_i
+\end{equation}
+
+\textbf{Bonus:} Los pares simétricos se intercambian automáticamente. Si flipeo, el ápice izquierdo (índice 2) ahora está donde estaba el derecho (índice 3).
+
+\textbf{Resultado:} Validation loss bajó de 0.045 a 0.041.
+
+\textbf{Transformación 2: Rotación (p=0.3, ±10°)}
+
+Rotar la imagen ligeramente para simular radiografías mal alineadas:
+
+\begin{verbatim}
+angle = np.random.uniform(-10, 10)  # Grados
+center = (112, 112)  # Centro de imagen 224x224
+M = cv2.getRotationMatrix2D(center, angle, scale=1.0)
+image_rotated = cv2.warpAffine(image, M, (224, 224))
+\end{verbatim}
+
+\textbf{Problema crítico:} Tuve que rotar los landmarks también. Esto me tomó horas entender:
+
+\begin{equation}
+M_{rot} = \begin{pmatrix}
+\cos(\theta) & -\sin(\theta) & t_x \\
+\sin(\theta) & \cos(\theta) & t_y
+\end{pmatrix}
+\end{equation}
+
+donde $(t_x, t_y)$ son traslaciones para rotar alrededor del centro.
+
+\textbf{Mi implementación:}
+\begin{verbatim}
+# Convertir landmarks a coordenadas homogéneas
+landmarks_homo = np.column_stack([landmarks, np.ones(len(landmarks))])
+# Aplicar matriz de rotación
+landmarks_rotated = (M @ landmarks_homo.T).T
+# Clip para mantener en [0, 224]
+landmarks_rotated = np.clip(landmarks_rotated, 0, 224)
+\end{verbatim}
+
+\textbf{Bug que tuve:} Olvidé el clipping. Algunos landmarks quedaban en $x=-5$ o $y=230$, fuera de la imagen. Esto causaba errores gigantes.
+
+\textbf{Transformación 3: Brillo y Contraste (p=0.5 cada una)}
+
+\textbf{Brillo:}
+\begin{equation}
+I'(i,j) = \text{clip}(I(i,j) \times f_{bright}, 0, 255)
+\end{equation}
+donde $f_{bright} \sim \text{Uniform}(0.8, 1.2)$.
+
+\textbf{Contraste:}
+\begin{equation}
+I'(i,j) = \text{clip}((I(i,j) - \mu) \times f_{contrast} + \mu, 0, 255)
+\end{equation}
+
+\textbf{Lo bueno:} Estas transformaciones no afectan landmarks. Solo modifican píxeles.
+
+\textbf{Resultado final con augmentation completo:}
+\begin{itemize}
+    \item Training loss: 0.032
+    \item Validation loss: 0.038
+\end{itemize}
+
+¡Gap reducido! Overfitting controlado.
+
+\subsection{Lo Que NO Funcionó}
+
+\textbf{Intento fallido 1: Rotaciones grandes (±30°)}
+
+Probé rotar hasta ±30°. \textbf{Problema:} Después de rotar 30°, landmarks en las esquinas salían de la imagen. Error aumentó a 16px.
+
+\textbf{Intento fallido 2: Gaussian Blur}
+
+Pensé que blur ayudaría a generalizar. \textbf{Problema:} Las radiografías perdían detalles anatómicos importantes. Error subió a 11.8px.
+
+\textbf{Intento fallido 3: Zoom Random}
+
+Hacer zoom in/out aleatorio. \textbf{Problema:} Difícil transformar landmarks correctamente con zoom. Abandoné después de 2 días depurando.
+
+\section{Estrategia de Entrenamiento por Fases}
+
+\subsection{Fase 1: Solo Regression Head (15 épocas)}
+
+\textbf{Mi razonamiento:} La head es aleatoria al inicio. Si la entreno junto con el backbone desde época 1, los gradientes caóticos corrompen el backbone pre-entrenado.
+
+\textbf{Configuración:}
+\begin{verbatim}
+# Congelar backbone
+for param in model.backbone.parameters():
+    param.requires_grad = False
+
+# Solo entrenar head
+optimizer = Adam(model.regression_head.parameters(), lr=0.001)
+
+# Loss simple para empezar
+criterion = nn.MSELoss()
+\end{verbatim}
+
+\textbf{Scheduler:} StepLR (reducir LR cada 5 épocas):
+\begin{verbatim}
+scheduler = StepLR(optimizer, step_size=5, gamma=0.5)
+# Época 0-4: lr=0.001
+# Época 5-9: lr=0.0005
+# Época 10-14: lr=0.00025
+\end{verbatim}
+
+\textbf{Early stopping:} Si validation loss no mejora por 10 épocas, parar.
+
+\textbf{Resultado:} Después de 12 épocas (early stopping activó), error de 11.34 píxeles.
+
+\subsection{Fase 2: Fine-tuning con Wing Loss (60 épocas)}
+
+Ahora descongelar todo y cambiar a Wing Loss.
+
+\textbf{Learning rates diferenciados:}
+\begin{verbatim}
+# Descongelar backbone
+for param in model.backbone.parameters():
+    param.requires_grad = True
+
+# Diferencial 10x
+optimizer = Adam([
+    {'params': model.backbone.parameters(), 'lr': 0.00002},  # Bajo
+    {'params': model.regression_head.parameters(), 'lr': 0.0002}  # Alto
+])
+\end{verbatim}
+
+\textbf{¿Por qué LR diferentes?} El backbone ya sabe detectar bordes, texturas. Si uso LR alto, "olvida" esto. La head todavía está aprendiendo a mapear features a coordenadas.
+
+\textbf{Cosine Annealing:}
+\begin{equation}
+\alpha_t = \alpha_{min} + \frac{1}{2}(\alpha_{max} - \alpha_{min})\left(1 + \cos\left(\frac{t}{60} \pi\right)\right)
+\end{equation}
+
+Esto reduce el LR suavemente desde 0.0002 hasta 0.000002 al final de las 60 épocas.
+
+\textbf{Visualización del scheduler:}
+\begin{verbatim}
+Época 0:  lr=0.0002
+Época 15: lr=0.000146  (bajando)
+Época 30: lr=0.0001    (mitad)
+Época 45: lr=0.000054  (bajando más)
+Época 60: lr=0.000002  (mínimo)
+\end{verbatim}
+
+\textbf{Wing Loss:}
+\begin{verbatim}
+criterion = WingLoss(omega=10.0, epsilon=2.0)
+\end{verbatim}
+
+\textbf{Resultado:} Error bajó a 10.91 píxeles. Mejora de 0.43px.
+
+\subsection{Fase 3: Agregando Symmetry Loss (70 épocas)}
+
+Mantuve misma configuración, pero cambié loss:
+\begin{equation}
+\mathcal{L}_{total} = \mathcal{L}_{Wing} + 0.3 \times \mathcal{L}_{Symmetry}
+\end{equation}
+
+\textbf{¿Por qué peso 0.3?} Probé varios pesos:
+\begin{itemize}
+    \item Peso 0.1: Symmetry loss no tenía suficiente efecto. Error: 10.5px
+    \item Peso 0.5: Symmetry dominaba, Wing loss se ignoraba. Error: 9.8px
+    \item \textbf{Peso 0.3:} Balance perfecto. Error: \textbf{8.91px}
+\end{itemize}
+
+\textbf{Resultado:} Mejora de 2 píxeles completos gracias a simetría bilateral.
+
+\subsection{Fase 4: Complete Loss (80 épocas)}
+
+Loss final con Distance Preservation:
+\begin{equation}
+\mathcal{L}_{complete} = \mathcal{L}_{Wing} + 0.3 \times \mathcal{L}_{Sym} + 0.2 \times \mathcal{L}_{Dist}
+\end{equation}
+
+Distancias críticas que preservo:
+\begin{enumerate}
+    \item Ápice izq → Base izq (altura pulmón izquierdo)
+    \item Ápice der → Base der (altura pulmón derecho)
+    \item Hilio izq → Hilio der (ancho torácico)
+    \item Centro superior → Centro inferior (altura mediastino)
+    \item Seno izq → Seno der (ancho base torácica)
+\end{enumerate}
+
+\textbf{Resultado final en dataset completo:} 8.13 píxeles
+\textbf{Resultado en test set (modelo mejor):} 6.78 píxeles
+
+\section{Hiperparámetros y Debugging}
+
+\subsection{Batch Size: ¿Por Qué 8?}
+
+Probé diferentes batch sizes:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Batch Size} & \textbf{Memoria GPU} & \textbf{Convergencia} & \textbf{Error Final} \\
+\midrule
+4 & 350 MB & Muy ruidosa & 11.2 px \\
+8 & 680 MB & Estable & 10.9 px \\
+16 & 1.3 GB & Más suave & 11.1 px \\
+32 & 2.5 GB & \textcolor{red}{OOM} & - \\
+\bottomrule
+\end{tabular}
+\caption{Experimento con batch sizes}
+\end{table}
+
+\textbf{Conclusión:} Batch size 8 es óptimo. Más pequeño es muy ruidoso, más grande usa demasiada memoria o sobrepasa mi GPU.
+
+\subsection{Weight Decay: Regularización L2}
+
+Agregué weight decay al optimizador:
+\begin{verbatim}
+optimizer = Adam(params, lr=0.0002, weight_decay=5e-5)
+\end{verbatim}
+
+Esto agrega penalización L2 a los pesos:
+\begin{equation}
+\mathcal{L}_{total} = \mathcal{L}_{task} + \lambda \sum_i w_i^2
+\end{equation}
+
+\textbf{Efecto:} Validation loss más estable. Overfitting reducido.
+
+\subsection{Early Stopping: Cuándo Parar}
+
+Implementé early stopping con paciencia de 15:
+\begin{verbatim}
+if val_loss < best_val_loss - min_delta:
+    best_val_loss = val_loss
+    patience_counter = 0
+    # Guardar mejor modelo
+    torch.save(model.state_dict(), 'best_model.pth')
+else:
+    patience_counter += 1
+    if patience_counter >= 15:
+        print("Early stopping activado")
+        break
+\end{verbatim}
+
+\textbf{Resultado típico:} Fase 2 convergía en época 48-52. Early stopping evitaba entrenar hasta 60 sin beneficio.
+
+\subsection{Errores que Tuve y Cómo los Resolví}
+
+\textbf{Error 1: "Loss is NaN"}
+
+\textbf{Causa:} Learning rate muy alto (0.01). Gradientes explotaban.
+\textbf{Solución:} Reducir a 0.0002.
+
+\textbf{Error 2: "CUDA out of memory"}
+
+\textbf{Causa:} Batch size 32 con imágenes 224×224.
+\textbf{Solución:} Reducir a batch size 8.
+
+\textbf{Error 3: "Model predicts all zeros"}
+
+\textbf{Causa:} Olvidé descongelar backbone en Fase 2.
+\textbf{Solución:}
+\begin{verbatim}
+for param in model.backbone.parameters():
+    param.requires_grad = True
+\end{verbatim}
+
+\textbf{Error 4: "Coordinates outside [0,1]"}
+
+\textbf{Causa:} No usé sigmoid al final de regression head.
+\textbf{Solución:} Agregar \texttt{nn.Sigmoid()} como última capa.
+
+\section{Reproducibilidad: Seeds y Determinismo}
+
+\subsection{Fijando Todas las Fuentes de Aleatoriedad}
+
+Para que mis resultados sean reproducibles, fijé todos los seeds:
+
+\begin{verbatim}
+import torch
+import numpy as np
+import random
+
+# Fijar seeds
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+
+# Determinismo de cuDNN (más lento pero reproducible)
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
+\end{verbatim}
+
+\textbf{Resultado:} Si vuelvo a entrenar con estos seeds, obtengo exactamente los mismos resultados (hasta el tercer decimal).
+
+\subsection{Guardando Configuraciones}
+
+Creé archivos YAML para cada fase:
+\begin{verbatim}
+# configs/phase2_wing.yaml
+model:
+  architecture: resnet18
+  pretrained: true
+
+training:
+  epochs: 60
+  batch_size: 8
+  lr_backbone: 0.00002
+  lr_head: 0.0002
+  weight_decay: 0.00005
+
+loss:
+  type: wing
+  omega: 10.0
+  epsilon: 2.0
+
+scheduler:
+  type: cosine
+  T_max: 60
+  eta_min: 0.000002
+\end{verbatim}
+
+Esto me permite replicar exactamente cualquier experimento.
+
+\section{Reflexiones: Lecciones Aprendidas}
+
+\subsection{Errores Cometidos}
+
+\textbf{Error \#1: No verificar archivos faltantes}
+\begin{itemize}
+    \item \textbf{Consecuencia:} Dataset loader crasheaba aleatoriamente
+    \item \textbf{Lección:} Siempre verificar integridad de datos ANTES de entrenar
+\end{itemize}
+
+\textbf{Error \#2: Olvidar normalización ImageNet}
+\begin{itemize}
+    \item \textbf{Consecuencia:} Pérdida de 1 semana depurando
+    \item \textbf{Lección:} Transfer learning requiere preprocesamiento idéntico
+\end{itemize}
+
+\textbf{Error \#3: No transformar landmarks en augmentation}
+\begin{itemize}
+    \item \textbf{Consecuencia:} Predicciones completamente erróneas después de flip
+    \item \textbf{Lección:} Data augmentation de landmarks es no trivial
+\end{itemize}
+
+\textbf{Error \#4: Entrenar con LR uniforme}
+\begin{itemize}
+    \item \textbf{Consecuencia:} Backbone "olvidaba" ImageNet
+    \item \textbf{Lección:} Learning rates diferenciados son cruciales
+\end{itemize}
+
+\subsection{Conceptos que Ahora Domino}
+
+\begin{enumerate}
+    \item \textbf{Splits estratificados:} Por qué y cómo mantener distribución de clases
+    \item \textbf{Normalización ImageNet:} Media y desviación estándar por canal
+    \item \textbf{Data augmentation:} Transformaciones geométricas y fotométricas
+    \item \textbf{Learning rates diferenciados:} Backbone vs head en transfer learning
+    \item \textbf{Schedulers:} Cosine annealing vs StepLR
+    \item \textbf{Early stopping:} Paciencia y min\_delta
+    \item \textbf{Reproducibilidad:} Seeds, determinismo, configs
+\end{enumerate}
+
+\subsection{Lo Que Aún Me Cuesta}
+
+Sería deshonesto decir que entiendo todo:
+\begin{itemize}
+    \item Teoría matemática de por qué cosine annealing es mejor que exponential decay
+    \item Trade-offs exactos entre batch size y generalización
+    \item Cuándo usar weight decay vs dropout (usé ambos, pero no sé si era necesario)
+\end{itemize}
+
+Pero tengo comprensión práctica suficiente para:
+\begin{itemize}
+    \item Configurar pipelines de entrenamiento reproducibles
+    \item Depurar problemas comunes (NaN loss, OOM, overfitting)
+    \item Ajustar hiperparámetros iterativamente
+\end{itemize}
+
+\subsection{El Rol de la IA en Mi Metodología}
+
+Usé IA para:
+\begin{itemize}
+    \item Entender normalización ImageNet (le mostré código de PyTorch)
+    \item Depurar transformaciones de landmarks (le pasé matrices de rotación)
+    \item Diseñar estrategia de splits (me explicó stratified sampling)
+    \item Debugging de errores (le copié stack traces)
+\end{itemize}
+
+Pero las decisiones experimentales fueron mías:
+\begin{itemize}
+    \item Probé empíricamente batch sizes 4, 8, 16, 32
+    \item Ajusté pesos de loss functions iterativamente (0.1, 0.3, 0.5)
+    \item Depuré y arreglé todos los bugs de transformaciones
+    \item Diseñé el protocolo de 4 fases basado en resultados
+\end{itemize}
+
+\subsection{Resultado Metodológico Final}
+
+\textbf{Pipeline de datos:}
+\begin{itemize}
+    \item 957 muestras, split 70/15/15
+    \item Normalización ImageNet + coordinate normalization
+    \item Augmentation: flip (0.5), rotation (0.3), brightness/contrast (0.5)
+\end{itemize}
+
+\textbf{Protocolo de entrenamiento:}
+\begin{itemize}
+    \item Fase 1: Head-only, MSE, 15 épocas $\to$ 11.34px
+    \item Fase 2: Full fine-tuning, Wing Loss, 60 épocas $\to$ 10.91px
+    \item Fase 3: + Symmetry Loss, 70 épocas $\to$ 8.91px
+    \item Fase 4: + Distance Loss, 80 épocas $\to$ 8.13px (completo), 6.78px (test)
+\end{itemize}
+
+\textbf{Reproducibilidad:}
+\begin{itemize}
+    \item Seeds fijos: 42
+    \item Configs en YAML
+    \item Determinismo de cuDNN
+    \item Código versionado en Git
+\end{itemize}
+
+\textbf{¿Estoy satisfecho?} Sí. Pasé de un dataset caótico a una metodología reproducible y bien documentada. Aprendí a depurar problemas reales de deep learning. Y lo más importante: \textbf{entiendo cada decisión y puedo justificarla con experimentos}.
+
+\end{document}

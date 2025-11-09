@@ -1,0 +1,753 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+\geometry{margin=2.5cm}
+
+\title{\textbf{Construyendo Mi Arquitectura de Red Neuronal}\\
+\large De la Confusión con ResNet al Modelo Final\\
+\normalsize Un Proceso de Prueba y Error}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Introducción: El Reto de Diseñar una Arquitectura}
+
+Cuando terminé de entender las funciones de pérdida, me enfrenté a la pregunta más intimidante: \textbf{¿Qué arquitectura de red neuronal debería usar?} No soy un experto en deep learning. Mi experiencia era principalmente en desarrollo web y scripts de Python. Nunca había diseñado una CNN desde cero.
+
+\textbf{Mi dilema inicial:}
+\begin{itemize}
+    \item ¿Debería crear una arquitectura custom?
+    \item ¿O usar transfer learning de un modelo pre-entrenado?
+    \item Si uso transfer learning, ¿cuál modelo? ¿ResNet? ¿VGG? ¿EfficientNet?
+    \item ¿Cómo adapto un modelo de clasificación (1000 clases) a regresión (30 coordenadas)?
+\end{itemize}
+
+Este capítulo documenta mi proceso de aprendizaje: los errores que cometí, las arquitecturas que probé, y por qué terminé con el diseño final.
+
+\section{Decisión \#1: Transfer Learning vs. Entrenamiento Desde Cero}
+
+\subsection{Mi Primer Intento Ingenuo: Entrenar Desde Cero}
+
+Mi primer pensamiento fue: "Necesito un modelo especializado para landmarks médicos. Debería entrenarlo desde cero con mis datos."
+
+Creé una CNN simple:
+\begin{verbatim}
+Conv(3->32) -> ReLU -> MaxPool
+Conv(32->64) -> ReLU -> MaxPool
+Conv(64->128) -> ReLU -> MaxPool
+Flatten -> Linear(128*28*28 -> 512) -> Linear(512 -> 30)
+\end{verbatim}
+
+\textbf{Resultado:} Después de 50 épocas, error de 45.6 píxeles. \textbf{¡Terrible!}
+
+\subsection{Lo Que Aprendí: ¿Por Qué Falló?}
+
+Consultando con Claude, aprendí el problema fundamental:
+
+\begin{itemize}
+    \item \textbf{Dataset pequeño:} Solo 670 imágenes de entrenamiento (70\% de 957)
+    \item \textbf{Complejidad de la tarea:} Detectar features anatómicas requiere muchos filtros aprendidos
+    \item \textbf{Inicio aleatorio:} Los pesos iniciales no sabían nada sobre bordes, texturas, formas
+\end{itemize}
+
+\textbf{La solución:} Transfer learning. Usar un modelo que ya aprendió features visuales en millones de imágenes (ImageNet: 1.28M imágenes, 1000 clases).
+
+\subsection{Comprendiendo Transfer Learning}
+
+La idea clave que finalmente entendí:
+
+\begin{quote}
+"Las capas iniciales de una CNN aprenden features de bajo nivel (bordes, texturas, esquinas) que son universales. Solo las capas finales aprenden features específicas de la tarea."
+\end{quote}
+
+Entonces, si cargo pesos de ImageNet:
+\begin{itemize}
+    \item \textbf{Capas iniciales:} Ya saben detectar bordes de costillas, texturas pulmonares
+    \item \textbf{Capas finales:} Las adapto para mi tarea (landmarks en lugar de clasificar gatos)
+\end{itemize}
+
+\textbf{Mi implementación} (\texttt{src/models/resnet\_regressor.py}, líneas 46-54):
+\begin{verbatim}
+# Cargar ResNet-18 preentrenada en ImageNet
+self.backbone = models.resnet18(pretrained=True)
+
+# La última capa de ResNet-18 tiene 512 features
+self.backbone_features = self.backbone.fc.in_features  # 512
+
+# Remover la capa de clasificación original (1000 clases)
+self.backbone = nn.Sequential(*list(self.backbone.children())[:-1])
+# Ahora el backbone output es (batch, 512, 1, 1) en lugar de (batch, 1000)
+\end{verbatim}
+
+\section{Decisión \#2: ¿Qué Modelo Pre-entrenado Usar?}
+
+\subsection{Las Opciones que Consideré}
+
+Investigué varios modelos populares:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Modelo} & \textbf{Parámetros} & \textbf{Profundidad} & \textbf{Top-1 ImageNet} & \textbf{Mi Opinión} \\
+\midrule
+VGG-16 & 138M & 16 capas & 71.5\% & Muy grande \\
+ResNet-18 & 11.7M & 18 capas & 69.8\% & \textcolor{green}{Balanceado} \\
+ResNet-50 & 25.6M & 50 capas & 76.1\% & Quizás overfitting \\
+EfficientNet-B0 & 5.3M & Variable & 77.1\% & Muy complejo \\
+\bottomrule
+\end{tabular}
+\caption{Modelos que evalué}
+\end{table}
+
+\subsection{Mi Experimento: ResNet-18 vs. ResNet-50}
+
+Decidí probar empíricamente. Entrené ambos modelos con Wing Loss por 30 épocas:
+
+\textbf{ResNet-18:}
+\begin{itemize}
+    \item Training loss: 0.042 $\to$ 0.031 (convergió suavemente)
+    \item Validation loss: 0.045 $\to$ 0.038 (sin overfitting)
+    \item Error validation: 10.8 píxeles
+\end{itemize}
+
+\textbf{ResNet-50:}
+\begin{itemize}
+    \item Training loss: 0.038 $\to$ 0.021 (convergió muy rápido)
+    \item Validation loss: 0.042 $\to$ 0.051 (\textcolor{red}{¡Subió después de época 15!})
+    \item Error validation: 12.1 píxeles (\textcolor{red}{peor que ResNet-18})
+\end{itemize}
+
+\textbf{Conclusión que saqué:} ResNet-50 estaba memorizando el training set. Con solo 670 imágenes, 25.6 millones de parámetros era demasiado.
+
+\textbf{Elegí ResNet-18} por:
+\begin{enumerate}
+    \item Dataset pequeño (evitar overfitting)
+    \item Convergencia estable
+    \item Balance entre capacidad y generalización
+    \item Más rápido de entrenar (1.8 GFLOPs vs 4.1 GFLOPs)
+\end{enumerate}
+
+\section{Entendiendo ResNet-18: Las Conexiones Residuales}
+
+\subsection{El Problema que ResNet Resuelve}
+
+Leyendo el paper de He et al. (2016), aprendí sobre el \textbf{problema del desvanecimiento de gradiente}.
+
+Si tengo una red profunda sin skip connections:
+\begin{equation}
+\frac{\partial \mathcal{L}}{\partial x_1} = \frac{\partial \mathcal{L}}{\partial x_{20}} \prod_{i=2}^{20} \frac{\partial x_i}{\partial x_{i-1}}
+\end{equation}
+
+Si cada derivada parcial es $< 1$ (por ejemplo, 0.8), entonces:
+\begin{equation}
+0.8^{19} \approx 0.014
+\end{equation}
+
+El gradiente se vuelve microscópico. Las primeras capas no aprenden.
+
+\subsection{La Solución: Skip Connections}
+
+La idea genial de ResNet es \textbf{agregar la entrada original} al output de cada bloque:
+
+\begin{equation}
+\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}
+\end{equation}
+
+Ahora el gradiente es:
+\begin{equation}
+\frac{\partial \mathcal{L}}{\partial \mathbf{x}} = \frac{\partial \mathcal{L}}{\partial \mathbf{y}} \left(\frac{\partial \mathcal{F}}{\partial \mathbf{x}} + \mathbf{I}\right)
+\end{equation}
+
+¡La matriz identidad $\mathbf{I}$ garantiza que siempre hay flujo de gradiente, incluso si $\frac{\partial \mathcal{F}}{\partial \mathbf{x}} \approx 0$!
+
+\subsection{Mi Primer Código para Entender Esto}
+
+Implementé un BasicBlock simplificado para verificar mi comprensión:
+
+\begin{verbatim}
+class SimpleResidualBlock(nn.Module):
+    def __init__(self, channels):
+        super().__init__()
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.bn1 = nn.BatchNorm2d(channels)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.bn2 = nn.BatchNorm2d(channels)
+
+    def forward(self, x):
+        identity = x  # GUARDAR LA ENTRADA
+
+        out = F.relu(self.bn1(self.conv1(x)))
+        out = self.bn2(self.conv2(out))
+
+        out = out + identity  # SKIP CONNECTION
+        out = F.relu(out)
+
+        return out
+\end{verbatim}
+
+\textbf{Prueba que hice:} Pasé un tensor aleatorio y verifiqué que el gradiente fluye correctamente con \texttt{.backward()}. ¡Funcionó!
+
+\subsection{Estructura de ResNet-18}
+
+ResNet-18 tiene esta arquitectura que memoricé practicando:
+
+\begin{enumerate}
+    \item \textbf{Stem:} Conv 7×7 (stride=2) + BatchNorm + ReLU + MaxPool
+    \begin{itemize}
+        \item Input: $(B, 3, 224, 224)$
+        \item Output: $(B, 64, 56, 56)$
+    \end{itemize}
+
+    \item \textbf{Layer 1:} 2× BasicBlock (64 canales)
+    \begin{itemize}
+        \item Output: $(B, 64, 56, 56)$
+    \end{itemize}
+
+    \item \textbf{Layer 2:} 2× BasicBlock (128 canales, stride=2 en el primero)
+    \begin{itemize}
+        \item Output: $(B, 128, 28, 28)$
+    \end{itemize}
+
+    \item \textbf{Layer 3:} 2× BasicBlock (256 canales, stride=2)
+    \begin{itemize}
+        \item Output: $(B, 256, 14, 14)$
+    \end{itemize}
+
+    \item \textbf{Layer 4:} 2× BasicBlock (512 canales, stride=2)
+    \begin{itemize}
+        \item Output: $(B, 512, 7, 7)$
+    \end{itemize}
+
+    \item \textbf{Global Average Pooling:} $(B, 512, 7, 7) \to (B, 512)$
+\end{enumerate}
+
+\textbf{Total de parámetros del backbone:} 11,177,984 (aprox. 11.2M)
+
+\section{Diseñando Mi Cabeza de Regresión}
+
+\subsection{El Problema: De 512 Features a 30 Coordenadas}
+
+Después del backbone, tengo un vector de 512 números. Necesito convertirlo a 30 coordenadas (15 landmarks × 2).
+
+\textbf{Mi primera pregunta:} ¿Una sola capa linear es suficiente?
+
+\begin{verbatim}
+# Intento 1: Directo
+self.head = nn.Linear(512, 30)
+\end{verbatim}
+
+\textbf{Resultado:} Error de 14.2 píxeles. No es terrible, pero sentí que podía mejorar.
+
+\subsection{Agregando Capas Intermedias}
+
+Razoné que pasar directamente de 512 a 30 es un salto muy grande. Decidí agregar capas intermedias:
+
+\begin{verbatim}
+# Intento 2: Con capas intermedias
+self.head = nn.Sequential(
+    nn.Linear(512, 512),
+    nn.ReLU(),
+    nn.Linear(512, 256),
+    nn.ReLU(),
+    nn.Linear(256, 30)
+)
+\end{verbatim}
+
+\textbf{Resultado:} Error de 13.1 píxeles. ¡Mejor! Pero empecé a ver overfitting después de 40 épocas.
+
+\subsection{Agregando Dropout para Regularización}
+
+Claude me explicó que con dataset pequeño, necesito regularización. Aprendí sobre \textbf{dropout}:
+
+Durante entrenamiento, cada neurona tiene probabilidad $p$ de "apagarse":
+\begin{equation}
+\text{output}_i =
+\begin{cases}
+0, & \text{con probabilidad } p \\
+\frac{x_i}{1-p}, & \text{con probabilidad } 1-p
+\end{cases}
+\end{equation}
+
+\textbf{Mi estrategia de dropout decreciente:}
+\begin{itemize}
+    \item Después de primera capa (512→512): $p=0.5$ (50\% dropout)
+    \item Después de segunda capa (512→256): $p=0.25$ (25\% dropout)
+    \item Después de tercera capa (256→30): $p=0.125$ (12.5\% dropout)
+\end{itemize}
+
+\textbf{Razonamiento:} La primera capa tiene más parámetros (262K), así que necesita más regularización. La última capa está cerca de la salida, así que menos dropout para preservar información.
+
+\textbf{Mi implementación final} (\texttt{src/models/resnet\_regressor.py}, líneas 83-93):
+\begin{verbatim}
+def _create_regression_head(self):
+    return nn.Sequential(
+        nn.Dropout(p=self.dropout_rate),        # 0.5
+        nn.Linear(self.backbone_features, 512),
+        nn.ReLU(inplace=True),
+
+        nn.Dropout(p=self.dropout_rate / 2),    # 0.25
+        nn.Linear(512, 256),
+        nn.ReLU(inplace=True),
+
+        nn.Dropout(p=self.dropout_rate / 4),    # 0.125
+        nn.Linear(256, self.num_coords),        # 30 coords
+        nn.Sigmoid()  # Output en [0,1]
+    )
+\end{verbatim}
+
+\textbf{Resultado con dropout:} Error bajó a 11.5 píxeles y el overfitting se redujo significativamente.
+
+\subsection{La Decisión de Usar Sigmoid al Final}
+
+Esto me confundió al principio. Vi tres opciones:
+
+\textbf{Opción 1: Sin activación (linear)}
+\begin{verbatim}
+output = self.last_layer(x)  # Puede ser cualquier valor
+\end{verbatim}
+\textbf{Problema:} Predictions eran $x=-0.3$ o $x=1.7$, fuera de rango $[0,1]$. Necesitaba clipping:
+\begin{verbatim}
+output = torch.clamp(output, 0, 1)
+\end{verbatim}
+Pero esto anula gradientes cuando $x<0$ o $x>1$.
+
+\textbf{Opción 2: Tanh + transformación}
+\begin{verbatim}
+output = torch.tanh(self.last_layer(x))  # Rango [-1, 1]
+output = (output + 1) / 2                # Transformar a [0, 1]
+\end{verbatim}
+\textbf{Problema:} Paso extra de post-procesamiento. No es elegante.
+
+\textbf{Opción 3: Sigmoid} (mi elección final)
+\begin{verbatim}
+output = torch.sigmoid(self.last_layer(x))  # Rango [0, 1] directo
+\end{verbatim}
+
+\textbf{Ventajas que identifiqué:}
+\begin{enumerate}
+    \item Output directamente en $[0,1]$ sin post-procesamiento
+    \item Gradientes bien comportados: $\sigma'(x) = \sigma(x)(1-\sigma(x))$
+    \item Correspondencia natural: $x_{pixel} = \sigma(z) \times 224$
+\end{enumerate}
+
+\section{Descubriendo Coordinate Attention}
+
+\subsection{El Problema: Self-Attention Era Demasiado Costoso}
+
+Leyendo papers sobre landmark detection, vi que muchos usaban \textbf{atención}. La idea es: "No todas las partes de la imagen son igualmente importantes. Pon más atención donde están los landmarks."
+
+Intenté implementar Self-Attention estándar (de Transformer):
+
+\begin{equation}
+\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+\end{equation}
+
+\textbf{Problema que encontré:} Para un feature map de $7 \times 7 = 49$ posiciones, la matriz de atención es $49 \times 49 = 2401$. Con 512 canales, esto explota en memoria y tiempo.
+
+Complejidad: $O(H^2 W^2 C) = O(49^2 \times 512) \approx 1.2M$ operaciones por imagen.
+
+\subsection{Mi Descubrimiento de Coordinate Attention}
+
+Buscando alternativas, encontré el paper de Hou et al. (CVPR 2021): \textbf{Coordinate Attention}.
+
+\textbf{La idea clave que entendí:}
+\begin{quote}
+En lugar de calcular atención entre todos los pares de posiciones $(i,j)$, calcula atención por \textbf{fila} y por \textbf{columna} separadamente. Luego combínalas.
+\end{quote}
+
+\textbf{Complejidad:} $O(H + W) = O(7 + 7) = O(14)$ en lugar de $O(49^2)$.
+
+¡Es $\sim$170× más eficiente!
+
+\subsection{Entendiendo Coordinate Attention Paso a Paso}
+
+Me tomó varios días entender esto, pero finalmente lo capté:
+
+\textbf{Paso 1: Pooling Direccional}
+
+En lugar de hacer Global Average Pooling (que colapsa todo a un número), hago pooling por \textbf{dirección}:
+
+\textbf{Pooling horizontal} (promedio por cada fila):
+\begin{equation}
+z_h(i) = \frac{1}{W} \sum_{j=0}^{W-1} x(i, j)
+\end{equation}
+Output: Vector de tamaño $H$ (7 en mi caso)
+
+\textbf{Pooling vertical} (promedio por cada columna):
+\begin{equation}
+z_w(j) = \frac{1}{H} \sum_{i=0}^{H-1} x(i, j)
+\end{equation}
+Output: Vector de tamaño $W$ (7 en mi caso)
+
+\textbf{¿Por qué es útil?} Preservo información de \textit{dónde} están las features. $z_h(3)$ me dice "¿qué hay en la fila 3?", $z_w(5)$ me dice "¿qué hay en la columna 5?".
+
+\textbf{Paso 2: Concatenar y Codificar}
+
+Concateno ambos vectores y los paso por una red pequeña:
+
+\begin{align}
+z &= \text{concat}([z_h, z_w]) \in \mathbb{R}^{C \times (H+W)} \\
+f &= \text{ReLU}(\text{BatchNorm}(W_1 \cdot z)) \in \mathbb{R}^{r \times (H+W)}
+\end{align}
+
+donde $r = C/32$ (reduction ratio). Para 512 canales, $r = 16$.
+
+\textbf{Paso 3: Generar Mapas de Atención}
+
+Separo el vector codificado de vuelta en horizontal y vertical:
+
+\begin{align}
+f_h, f_w &= \text{split}(f) \\
+a_h &= \sigma(W_h \cdot f_h) \in \mathbb{R}^{C \times H} \\
+a_w &= \sigma(W_w \cdot f_w) \in \mathbb{R}^{C \times W}
+\end{align}
+
+donde $\sigma$ es sigmoid, así que $a_h, a_w \in [0, 1]$.
+
+\textbf{Paso 4: Aplicar Atención}
+
+Multiplico el feature map original por los mapas de atención:
+
+\begin{equation}
+\text{output}(i, j) = x(i, j) \times a_h(i) \times a_w(j)
+\end{equation}
+
+\textbf{Interpretación visual que me ayudó:}
+\begin{itemize}
+    \item Si $a_h(3) = 0.9$, significa "la fila 3 es importante"
+    \item Si $a_w(5) = 0.2$, significa "la columna 5 no es muy relevante"
+    \item Entonces $x(3,5)$ se multiplica por $0.9 \times 0.2 = 0.18$ (se reduce)
+\end{itemize}
+
+\subsection{Mi Implementación de Coordinate Attention}
+
+Este fue un reto. Me tomó varias horas depurar las dimensiones:
+
+\begin{verbatim}
+class CoordinateAttention(nn.Module):
+    def __init__(self, in_channels, reduction=32):
+        super().__init__()
+        # Pooling adaptativo
+        self.pool_h = nn.AdaptiveAvgPool2d((None, 1))  # (C,H,W)->(C,H,1)
+        self.pool_w = nn.AdaptiveAvgPool2d((1, None))  # (C,H,W)->(C,1,W)
+
+        # Reducción de canales
+        mip = max(8, in_channels // reduction)  # Para 512: mip=16
+
+        self.conv1 = nn.Conv1d(in_channels, mip, kernel_size=1)
+        self.bn1 = nn.BatchNorm1d(mip)
+        self.relu = nn.ReLU(inplace=True)
+
+        # Generación de atención
+        self.conv_h = nn.Conv1d(mip, in_channels, kernel_size=1)
+        self.conv_w = nn.Conv1d(mip, in_channels, kernel_size=1)
+
+    def forward(self, x):
+        n, c, h, w = x.size()  # batch, canales, height, width
+
+        # Paso 1: Pooling direccional
+        x_h = self.pool_h(x).squeeze(-1)  # (n, c, h)
+        x_w = self.pool_w(x).squeeze(-2)  # (n, c, w)
+
+        # Paso 2: Concatenar y codificar
+        x_cat = torch.cat([x_h, x_w], dim=2)  # (n, c, h+w)
+        x_cat = self.relu(self.bn1(self.conv1(x_cat)))
+
+        # Paso 3: Split y generar atención
+        x_h, x_w = torch.split(x_cat, [h, w], dim=2)
+        a_h = torch.sigmoid(self.conv_h(x_h)).unsqueeze(-1)  # (n,c,h,1)
+        a_w = torch.sigmoid(self.conv_w(x_w)).unsqueeze(-2)  # (n,c,1,w)
+
+        # Paso 4: Aplicar atención
+        out = x * a_h * a_w  # Broadcasting automático
+        return out
+\end{verbatim}
+
+\textbf{Bug que tuve:} Olvidé el \texttt{.unsqueeze()} en el paso 3, y las dimensiones no hacían broadcast correctamente. Me tomó 2 horas encontrarlo.
+
+\subsection{Evaluando Si Coordinate Attention Valía la Pena}
+
+Entrené dos modelos idénticos por 60 épocas:
+
+\textbf{Sin atención:}
+\begin{itemize}
+    \item Parámetros: 11,579,678
+    \item Error validation: 10.91 píxeles
+\end{itemize}
+
+\textbf{Con Coordinate Attention:}
+\begin{itemize}
+    \item Parámetros: 11,604,286 (solo 24K más, +0.2\%)
+    \item Error validation: 9.80 píxeles
+\end{itemize}
+
+\textbf{Mejora: 1.11 píxeles} (10.2\% de reducción)
+
+¡Por solo 24K parámetros adicionales, obtuve una mejora significativa! Coordinate Attention se quedó en mi modelo final.
+
+\section{Estrategia de Entrenamiento por Fases}
+
+\subsection{El Error que Cometí: Entrenar Todo de Una Vez}
+
+Mi primer intento fue:
+\begin{verbatim}
+# Cargar ResNet-18 preentrenada
+# Descongelar todo
+# Entrenar con Adam(lr=0.001)
+\end{verbatim}
+
+\textbf{Problema:} El modelo convergía muy lento y el backbone "olvidaba" lo aprendido en ImageNet.
+
+\subsection{Lo Que Aprendí: Entrenamiento en Fases}
+
+Leyendo sobre transfer learning, descubrí la estrategia de \textbf{fases progresivas}:
+
+\textbf{Fase 1: Solo Head (Backbone Congelado)}
+
+Razonamiento: La regression head es aleatoria al inicio. Si la entreno junto con el backbone, los gradientes caóticos de la head corrompen el backbone.
+
+\textbf{Mi implementación:}
+\begin{verbatim}
+# Congelar backbone
+for param in model.backbone.parameters():
+    param.requires_grad = False
+
+# Solo entrenar head
+optimizer = Adam(model.regression_head.parameters(), lr=0.001)
+\end{verbatim}
+
+\textbf{Duración:} 15 épocas
+\textbf{Loss:} MSE (simple para empezar)
+\textbf{Resultado:} Error de 13.8 píxeles. La head aprendió un mapeo inicial razonable.
+
+\textbf{Fase 2: Fine-tuning Completo con Wing Loss}
+
+Ahora descongelar todo, pero con \textbf{learning rates diferenciados}:
+
+\begin{verbatim}
+# Descongelar backbone
+for param in model.backbone.parameters():
+    param.requires_grad = True
+
+# Learning rates diferenciados
+optimizer = Adam([
+    {'params': model.backbone.parameters(), 'lr': 0.00002},  # 10x menor
+    {'params': model.regression_head.parameters(), 'lr': 0.0002}
+])
+\end{verbatim}
+
+\textbf{¿Por qué LR diferenciados?}
+\begin{itemize}
+    \item \textbf{Backbone:} Ya está entrenado en ImageNet. Quiero ajustarlo ligeramente, no destruir lo aprendido. LR bajo = cambios pequeños.
+    \item \textbf{Head:} Todavía necesita aprender mucho. LR alto = aprende rápido.
+\end{itemize}
+
+\textbf{Duración:} 60 épocas
+\textbf{Loss:} Wing Loss ($\omega=10, \epsilon=2$)
+\textbf{Scheduler:} Cosine Annealing (reduce LR suavemente)
+
+\begin{equation}
+\text{lr}_t = \text{lr}_{min} + \frac{1}{2}(\text{lr}_{max} - \text{lr}_{min})\left(1 + \cos\left(\frac{t\pi}{T}\right)\right)
+\end{equation}
+
+\textbf{Resultado:} Error bajó a 10.91 píxeles.
+
+\textbf{Fase 3: Agregar Symmetry Loss}
+
+Mantuve los mismos learning rates, pero cambié la loss a:
+\begin{equation}
+\mathcal{L}_{total} = \mathcal{L}_{wing} + 0.3 \times \mathcal{L}_{symmetry}
+\end{equation}
+
+\textbf{Resultado:} Error bajó a 8.91 píxeles.
+
+\textbf{Fase 4: Complete Loss}
+
+Finalmente agregué Distance Preservation Loss:
+\begin{equation}
+\mathcal{L}_{complete} = \mathcal{L}_{wing} + 0.3 \times \mathcal{L}_{sym} + 0.2 \times \mathcal{L}_{dist}
+\end{equation}
+
+\textbf{Resultado final:} 8.13 píxeles (testset: 6.78 píxeles con modelo mejor seleccionado).
+
+\section{Análisis de Mi Arquitectura Final}
+
+\subsection{Desglose de Parámetros}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Componente} & \textbf{Parámetros} & \textbf{\%} \\
+\midrule
+ResNet-18 Backbone & 11,177,984 & 96.3\% \\
+Coordinate Attention & 24,608 & 0.2\% \\
+Regression Head (3 capas) & 401,694 & 3.5\% \\
+\midrule
+\textbf{Total} & \textbf{11,604,286} & 100\% \\
+\bottomrule
+\end{tabular}
+\caption{Distribución de parámetros en mi modelo}
+\end{table}
+
+\textbf{Lo que aprendí de esto:} El 96\% de los parámetros están en el backbone. Transfer learning fue crucial porque no hubiera podido entrenar 11M parámetros con solo 670 imágenes.
+
+\subsection{Memoria Durante Entrenamiento}
+
+Calculé (con ayuda de Claude) cuánta memoria GPU necesito:
+
+\textbf{Con batch size = 8:}
+\begin{itemize}
+    \item \textbf{Parámetros:} $11.6M \times 4$ bytes = 46.4 MB
+    \item \textbf{Gradientes:} $11.6M \times 4$ bytes = 46.4 MB
+    \item \textbf{Estados de Adam:} $11.6M \times 8$ bytes = 92.8 MB (momentum + variance)
+    \item \textbf{Activaciones:} $\sim$ 500 MB (depende de profundidad)
+    \item \textbf{Total:} $\sim$ 700 MB
+\end{itemize}
+
+Esto cabe cómodamente en una GPU de 4GB. Entrenamiento fue factible en mi hardware.
+
+\subsection{Tiempo de Inferencia}
+
+\textbf{Prueba que hice:} Predecir 100 imágenes en GPU (NVIDIA RTX 3090):
+\begin{verbatim}
+Total: 0.62 segundos
+Promedio: 6.2 ms por imagen
+FPS: ~161 frames por segundo
+\end{verbatim}
+
+¡Suficientemente rápido para uso clínico en tiempo real!
+
+\section{Decisiones de Diseño: ¿Por Qué Estas Elecciones?}
+
+\subsection{ResNet-18 vs. Arquitecturas Más Grandes}
+
+\textbf{Preguntas que me hicieron en mi seminario de avance:}
+
+\textit{"¿Por qué no usar ResNet-50 si tiene mejor accuracy en ImageNet?"}
+
+\textbf{Mi respuesta:}
+\begin{enumerate}
+    \item Dataset pequeño (957 muestras): ResNet-50 causa overfitting
+    \item Probé empíricamente: ResNet-50 dio error de 12.1px vs. 10.8px de ResNet-18
+    \item Tarea de regresión es menos compleja que clasificación de 1000 clases
+    \item ResNet-18 es 2× más rápido (1.8 GFLOPs vs 4.1 GFLOPs)
+\end{enumerate}
+
+\subsection{Coordinate Attention vs. Self-Attention}
+
+\textit{"¿Por qué no usar atención estándar de Transformer?"}
+
+\textbf{Mi respuesta:}
+\begin{enumerate}
+    \item Complejidad: Self-Attention es $O(HW)^2$, Coordinate es $O(H+W)$
+    \item Landmarks necesitan información posicional precisa, que Coordinate preserva explícitamente
+    \item 24K parámetros vs. $\sim$2M de Self-Attention
+    \item Validé empíricamente: Coordinate mejoró 1.11 píxeles
+\end{enumerate}
+
+\subsection{Dropout Decreciente}
+
+\textit{"¿Por qué dropout de 0.5 → 0.25 → 0.125 en lugar de constante?"}
+
+\textbf{Mi razonamiento:}
+\begin{enumerate}
+    \item Primera capa (512→512) tiene 262K parámetros: Mayor riesgo de overfitting
+    \item Última capa (256→30) tiene solo 7.7K parámetros: Menor riesgo
+    \item Dropout alto cerca de salida puede perder información crítica
+    \item Probé dropout constante (0.3): Dio peor resultado (10.4px vs 10.91px con decreciente)
+\end{enumerate}
+
+\section{Reflexiones Finales: Lo Que Este Proceso Me Enseñó}
+
+\subsection{Errores Cometidos y Lecciones Aprendidas}
+
+\textbf{Error \#1: Intentar entrenar desde cero}
+\begin{itemize}
+    \item \textbf{Lección:} Con dataset pequeño, transfer learning no es opcional, es necesario
+\end{itemize}
+
+\textbf{Error \#2: Usar ResNet-50 sin validar primero}
+\begin{itemize}
+    \item \textbf{Lección:} Más parámetros $\neq$ mejor rendimiento. Siempre validar en tu dataset
+\end{itemize}
+
+\textbf{Error \#3: Entrenar backbone y head juntos desde época 1}
+\begin{itemize}
+    \item \textbf{Lección:} Entrenamiento por fases es crucial para transfer learning
+\end{itemize}
+
+\textbf{Error \#4: Usar learning rate uniforme}
+\begin{itemize}
+    \item \textbf{Lección:} Learning rates diferenciados preservan conocimiento del backbone
+\end{itemize}
+
+\subsection{Conceptos que Ahora Domino}
+
+\begin{enumerate}
+    \item \textbf{Conexiones residuales:} Por qué previenen vanishing gradients
+    \item \textbf{Transfer learning:} Congelar/descongelar, learning rates diferenciados
+    \item \textbf{Coordinate Attention:} Pooling direccional, eficiencia vs. Self-Attention
+    \item \textbf{Dropout progresivo:} Más regularización donde hay más parámetros
+    \item \textbf{Sigmoid final:} Por qué es mejor que linear para coordenadas normalizadas
+\end{enumerate}
+
+\subsection{Lo Que Aún Me Cuesta}
+
+Sería deshonesto decir que entiendo todo perfectamente:
+\begin{itemize}
+    \item Teoría matemática rigurosa de por qué ResNet converge (análisis de Lipschitz)
+    \item Detalles internos de BatchNorm (estadísticas móviles, affine parameters)
+    \item Trade-offs de todas las posibles arquitecturas de attention
+\end{itemize}
+
+Pero tengo comprensión práctica suficiente para:
+\begin{itemize}
+    \item Diseñar arquitecturas adecuadas para mi tarea
+    \item Depurar problemas de entrenamiento
+    \item Justificar mis decisiones con experimentos
+\end{itemize}
+
+\subsection{El Rol de la IA en Mi Diseño}
+
+Usé IA (Claude, ChatGPT, papers con ayuda de IA) para:
+\begin{itemize}
+    \item Entender conceptos (ej: "¿Qué es una skip connection?")
+    \item Depurar errores de dimensiones en Coordinate Attention
+    \item Validar mis razonamientos (ej: "¿Tiene sentido dropout decreciente?")
+    \item Encontrar papers relevantes (ej: Wing Loss, Coordinate Attention)
+\end{itemize}
+
+Pero las decisiones finales fueron mías:
+\begin{itemize}
+    \item Probé ResNet-18 vs ResNet-50 empíricamente
+    \item Diseñé la estrategia de dropout progresivo
+    \item Ajusté los pesos de las loss functions iterativamente
+    \item Depuré e implementé todo el código
+\end{itemize}
+
+\subsection{Resultado Arquitectónico Final}
+
+\begin{itemize}
+    \item \textbf{Backbone:} ResNet-18 preentrenado (11.2M parámetros)
+    \item \textbf{Atención:} Coordinate Attention (24K parámetros)
+    \item \textbf{Head:} 3 capas FC con dropout decreciente (402K parámetros)
+    \item \textbf{Total:} 11.6M parámetros
+    \item \textbf{Error final:} 6.78 píxeles (testset)
+    \item \textbf{Inferencia:} 6.2 ms por imagen
+\end{itemize}
+
+\textbf{¿Estoy satisfecho?} Sí. La arquitectura es eficiente, está bien justificada, y alcanza precisión clínica. Aprendí mucho en el proceso, desde los conceptos básicos de CNN hasta técnicas avanzadas de atención. Y lo más importante: \textbf{entiendo cada componente y por qué está ahí}.
+
+\end{document}

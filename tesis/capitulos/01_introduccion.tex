@@ -1,0 +1,198 @@
+\chapter{Introducción}
+\label{cap:introduccion}
+
+\section{Contexto y Motivación}
+\label{sec:contexto}
+
+Las radiografías de tórax constituyen uno de los estudios de imagenología más frecuentemente realizados en la práctica clínica mundial, con más de 2 mil millones de procedimientos anuales \cite{WHO2020}. Esta técnica de diagnóstico por imagen resulta fundamental para la detección, seguimiento y tratamiento de enfermedades pulmonares y cardíacas, representando la primera línea de evaluación en servicios de urgencias, unidades de cuidados intensivos y consulta ambulatoria.
+
+La interpretación precisa de radiografías de tórax requiere la identificación de estructuras anatómicas clave, proceso que tradicionalmente depende de la experticia y experiencia del radiólogo. Los \textit{landmarks} o puntos de referencia anatómicos constituyen localizaciones específicas en la imagen que definen estructuras críticas como los ápices pulmonares, los hilios, las bases pulmonares, los ángulos costofrénicos y los bordes del mediastino. La localización precisa de estos puntos anatómicos permite calcular índices clínicos relevantes como el índice cardiotorácico (ICT), detectar asimetrías indicativas de patología, y establecer referencias para mediciones cuantitativas reproducibles.
+
+El proceso de anotación manual de landmarks anatómicos en radiografías de tórax enfrenta múltiples desafíos en el contexto clínico actual:
+
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Tiempo de ejecución:} La anotación manual de 15 landmarks anatómicos requiere aproximadamente 15 minutos por imagen, tiempo que resulta prohibitivo en escenarios de alta demanda clínica.
+
+    \item \textbf{Variabilidad inter-observador:} Diferentes radiólogos pueden identificar puntos anatómicos con variaciones de hasta 5-10 píxeles, afectando la reproducibilidad de mediciones cuantitativas.
+
+    \item \textbf{Fatiga del observador:} La anotación repetitiva de múltiples imágenes incrementa la variabilidad intra-observador y reduce la precisión.
+
+    \item \textbf{Escalabilidad limitada:} El crecimiento en volumen de estudios radiológicos supera la disponibilidad de especialistas capacitados, particularmente en regiones con recursos limitados.
+
+    \item \textbf{Necesidad de cuantificación objetiva:} Los estudios longitudinales y ensayos clínicos requieren mediciones consistentes y reproducibles que la anotación manual no garantiza completamente.
+\end{enumerate}
+
+La pandemia de COVID-19 ha incrementado exponencialmente la demanda de interpretación de radiografías de tórax, evidenciando la necesidad urgente de herramientas automatizadas que asistan al personal médico en la evaluación rápida y precisa de imágenes torácicas \cite{COVID_Imaging_2021}. Las manifestaciones radiológicas de COVID-19, incluyendo opacidades en vidrio esmerilado y consolidaciones, requieren evaluación cuantitativa de extensión y distribución que se beneficiaría significativamente de la localización automática de referencias anatómicas.
+
+En este contexto, la inteligencia artificial y específicamente el \textit{deep learning} han emergido como tecnologías transformadoras en el análisis de imágenes médicas. Las redes neuronales convolucionales (CNNs) han demostrado capacidad para alcanzar y en algunos casos superar el desempeño humano en tareas de clasificación, detección y segmentación de imágenes médicas \cite{Litjens2017}. Sin embargo, la detección precisa de landmarks anatómicos presenta desafíos únicos que requieren enfoques especializados más allá de las arquitecturas estándar de deep learning.
+
+\section{Planteamiento del Problema}
+\label{sec:problema}
+
+El problema central que aborda esta tesis se formula de la siguiente manera:
+
+\begin{quote}
+\textit{¿Cómo desarrollar un sistema automatizado de detección de landmarks anatómicos en radiografías de tórax que alcance precisión clínicamente útil (error $<$8.5 píxeles), incorporando conocimiento anatómico del dominio médico a través de restricciones geométricas, y que resulte computacionalmente eficiente para su integración en flujos de trabajo hospitalarios?}
+\end{quote}
+
+Este problema se descompone en los siguientes desafíos específicos:
+
+\subsection{Desafío 1: Precisión Sub-Píxel en Regresión de Coordenadas}
+
+La detección de landmarks constituye fundamentalmente un problema de regresión donde el modelo debe predecir coordenadas continuas $(x, y)$ en el espacio de la imagen. A diferencia de tareas de clasificación o segmentación donde pequeños errores de píxeles individuales pueden ser tolerables, la localización de landmarks requiere precisión sub-píxel para resultar clínicamente útil. El estándar internacional establece un umbral de error de 8.5 píxeles para considerar una predicción como de excelencia clínica \cite{Payer2016}.
+
+Las funciones de pérdida tradicionales como el Error Cuadrático Medio (MSE) tratan todos los errores de manera uniforme, sin diferenciar entre errores pequeños (que requieren corrección precisa) y errores grandes (que indican outliers). Esta limitación motiva la necesidad de funciones de pérdida especializadas que enfaticen la precisión en el rango relevante para aplicaciones clínicas.
+
+\subsection{Desafío 2: Incorporación de Conocimiento Anatómico}
+
+El cuerpo humano presenta restricciones geométricas inherentes que no son explotadas por los enfoques estándar de deep learning. Específicamente, las radiografías de tórax exhiben:
+
+\begin{itemize}
+    \item \textbf{Simetría bilateral aproximada:} Los pulmones izquierdo y derecho presentan estructuras esencialmente simétricas respecto al eje mediastínico.
+
+    \item \textbf{Relaciones de distancia fijas:} Ciertas distancias anatómicas (ancho torácico, altura mediastínica) se mantienen relativamente constantes en poblaciones normales.
+
+    \item \textbf{Restricciones de ordenamiento:} Los ápices pulmonares siempre se localizan superiormente a las bases, estableciendo restricciones de orden vertical.
+
+    \item \textbf{Proximidad al eje central:} Las estructuras mediastínicas (corazón, tráquea) se localizan cerca del eje de simetría vertical.
+\end{itemize}
+
+La incorporación explícita de estas restricciones anatómicas como regularizaciones geométricas en el proceso de entrenamiento constituye un desafío metodológico no resuelto completamente en la literatura existente.
+
+\subsection{Desafío 3: Generalización Across Condiciones Patológicas}
+
+El sistema debe mantener precisión robusta en presencia de variabilidad patológica significativa. Las radiografías de tórax de pacientes con COVID-19, neumonía viral o neumonía bacteriana presentan opacidades, consolidaciones y derrames que pueden oscurecer parcialmente las referencias anatómicas. El modelo debe aprender representaciones suficientemente robustas para localizar landmarks incluso cuando los límites anatómicos no resultan claramente visibles.
+
+\subsection{Desafío 4: Eficiencia Computacional para Despliegue Clínico}
+
+Para resultar práctico en entornos hospitalarios, el sistema debe ejecutar inferencia en hardware de consumo general (sin requerir GPUs de alta gama) en tiempos de respuesta cercanos al tiempo real (menos de 1 segundo por imagen). Esto limita la complejidad arquitectural viable y motiva el uso de modelos eficientes con transfer learning desde dominios de datos abundantes.
+
+\section{Objetivos}
+\label{sec:objetivos}
+
+\subsection{Objetivo General}
+
+Desarrollar e implementar un sistema automatizado de detección de landmarks anatómicos en radiografías de tórax basado en redes neuronales convolucionales con restricciones geométricas, que alcance precisión de excelencia clínica y resulte computacionalmente eficiente para integración en flujos de trabajo hospitalarios.
+
+\subsection{Objetivos Específicos}
+
+\begin{enumerate}
+    \item \textbf{Diseñar una arquitectura de red neuronal} basada en transfer learning desde ImageNet que combine la capacidad de extracción de características de ResNet-18 con un módulo de regresión especializado para predicción de coordenadas de landmarks anatómicos.
+
+    \item \textbf{Desarrollar funciones de pérdida geométricas} que incorporen restricciones de simetría bilateral, preservación de distancias anatómicas y ordenamiento espacial, integrando conocimiento del dominio médico en el proceso de optimización.
+
+    \item \textbf{Implementar una estrategia de entrenamiento en múltiples fases} que progrese desde aprendizaje inicial con backbone congelado hasta fine-tuning completo con tasas de aprendizaje diferenciadas, optimizando la convergencia y previniendo sobreajuste.
+
+    \item \textbf{Validar experimentalmente el sistema} sobre un conjunto de datos de 956 radiografías que incluyan casos de COVID-19, neumonía viral y pacientes normales, evaluando desempeño mediante métricas estándar y métricas geométricas especializadas.
+
+    \item \textbf{Comparar el desempeño} de diferentes configuraciones arquitecturales (con y sin mecanismos de atención) y diferentes funciones de pérdida (MSE, Wing Loss, Symmetry Loss, Complete Loss), identificando la combinación óptima.
+
+    \item \textbf{Desarrollar un pipeline completo de exportación} que genere predicciones en múltiples formatos (CSV, NPZ, HDF5, JSON) para facilitar integración con sistemas PACS hospitalarios y análisis estadísticos posteriores.
+
+    \item \textbf{Evaluar la viabilidad clínica} del sistema mediante comparación con estándares internacionales de precisión ($<$8.5 píxeles), análisis de tiempo de ejecución y evaluación de consistencia geométrica.
+\end{enumerate}
+
+\section{Hipótesis de Investigación}
+\label{sec:hipotesis}
+
+La hipótesis central de este trabajo de investigación se formula como sigue:
+
+\begin{quote}
+\textit{La incorporación explícita de restricciones geométricas anatómicas (simetría bilateral, preservación de distancias) como componentes de la función de pérdida en redes neuronales convolucionales mejorará significativamente la precisión de detección de landmarks anatómicos en radiografías de tórax, comparado con funciones de pérdida estándar (MSE), alcanzando niveles de excelencia clínica ($<$8.5 píxeles de error radial medio).}
+\end{quote}
+
+Esta hipótesis se sustenta en el principio fundamental de que el conocimiento del dominio, cuando se integra adecuadamente en los mecanismos de aprendizaje, supera en efectividad al incremento de complejidad arquitectural en tareas especializadas con datos limitados.
+
+\section{Contribuciones Principales}
+\label{sec:contribuciones}
+
+Las contribuciones científicas y técnicas de esta tesis incluyen:
+
+\begin{enumerate}
+    \item \textbf{Función de Pérdida Geométrica Completa:} Desarrollo de una función de pérdida multi-componente que combina Wing Loss (precisión), Symmetry Loss (consistencia bilateral) y Distance Preservation Loss (relaciones anatómicas), logrando mejora del 28.3\% respecto a MSE baseline.
+
+    \item \textbf{Estrategia de Entrenamiento Progresivo en Cuatro Fases:} Metodología sistemática que progresa desde congelamiento de backbone hasta optimización completa con restricciones geométricas incrementales, demostrando superioridad sobre entrenamiento end-to-end directo.
+
+    \item \textbf{Validación Empírica de Restricciones Geométricas:} Demostración experimental de que constraints anatómicos mejoran más el desempeño (21.4\% Phase 3, 6.9\% Phase 4) que mecanismos de atención arquitecturales (degradación -1.5\% Phase 2 attention experiment).
+
+    \item \textbf{Sistema de Producción Completo:} Implementación integral que incluye preprocesamiento, entrenamiento, evaluación, exportación multi-formato y visualización, con documentación completa para reproducibilidad.
+
+    \item \textbf{Validación Clínica Multi-Categoría:} Evaluación rigurosa sobre casos de COVID-19, neumonía viral y pacientes normales, demostrando robustez ante variabilidad patológica significativa.
+
+    \item \textbf{Benchmarking Computacional:} Demostración de viabilidad en hardware de consumo (AMD RX 6600, 8GB VRAM) con inferencia en menos de 1 segundo, facilitando despliegue en entornos con recursos limitados.
+\end{enumerate}
+
+\section{Alcance y Limitaciones}
+\label{sec:alcance}
+
+\subsection{Alcance}
+
+Este trabajo se enfoca específicamente en:
+
+\begin{itemize}
+    \item Radiografías de tórax en proyección posteroanterior (PA)
+    \item Detección de 15 landmarks anatómicos predefinidos
+    \item Imágenes de pacientes adultos
+    \item Resolución de imagen 224$\times$224 píxeles (normalizada desde 299$\times$299)
+    \item Dataset compuesto por casos de COVID-19, neumonía viral y pacientes normales
+    \item Arquitectura ResNet-18 con transfer learning desde ImageNet
+    \item Métricas de evaluación: error radial medio en píxeles, consistencia bilateral, validez anatómica
+\end{itemize}
+
+\subsection{Limitaciones}
+
+Las limitaciones reconocidas del presente trabajo incluyen:
+
+\begin{itemize}
+    \item \textbf{Tamaño del dataset:} 956 imágenes, cantidad limitada comparada con datasets de competencias internacionales (típicamente $>$10,000 imágenes)
+
+    \item \textbf{Variabilidad demográfica:} No se cuenta con información detallada de edad, género, índice de masa corporal u otras variables demográficas para análisis de subgrupos
+
+    \item \textbf{Proyección única:} El sistema está diseñado exclusivamente para proyección PA; no incluye proyecciones laterales
+
+    \item \textbf{Validación clínica externa:} Aunque se alcanzan estándares de excelencia clínica según métricas cuantitativas, no se realizó validación prospectiva con radiólogos en entorno clínico real
+
+    \item \textbf{Landmarks predefinidos:} El conjunto de 15 landmarks fue establecido a priori; no se explora optimización del número o localización de puntos anatómicos
+
+    \item \textbf{Condiciones patológicas:} Aunque se incluyen COVID-19 y neumonía viral, no se cubren exhaustivamente todas las patologías torácicas posibles (neumotórax, derrame pleural masivo, masas mediastínicas, etc.)
+\end{itemize}
+
+\section{Estructura de la Tesis}
+\label{sec:estructura}
+
+El presente documento se organiza de la siguiente manera:
+
+\textbf{Capítulo 1: Introducción} (presente capítulo) establece el contexto clínico, formula el problema de investigación, define objetivos y delimita el alcance del trabajo.
+
+\textbf{Capítulo 2: Estado del Arte} revisa exhaustivamente la literatura científica sobre deep learning en imágenes médicas, detección de landmarks anatómicos, arquitecturas de redes neuronales relevantes, funciones de pérdida especializadas y trabajos relacionados específicos para radiografías de tórax y COVID-19.
+
+\textbf{Capítulo 3: Marco Teórico} presenta los fundamentos matemáticos y conceptuales que sustentan la metodología propuesta, incluyendo redes neuronales convolucionales, arquitectura ResNet, transfer learning, funciones de pérdida, algoritmos de optimización y geometría computacional.
+
+\textbf{Capítulo 4: Metodología} describe detalladamente el dataset utilizado, la arquitectura del modelo propuesto, el pipeline de preprocesamiento de datos, la estrategia de entrenamiento en cuatro fases, las funciones de pérdida geométricas diseñadas, y las métricas de evaluación implementadas.
+
+\textbf{Capítulo 5: Resultados Experimentales} presenta los hallazgos empíricos obtenidos, incluyendo evolución del desempeño a través de las fases de entrenamiento, análisis por categoría médica, métricas de consistencia geométrica, comparación con funciones de pérdida alternativas, y validación contra estándares clínicos.
+
+\textbf{Capítulo 6: Discusión} interpreta los resultados obtenidos en el contexto de la literatura existente, analiza las implicaciones clínicas y técnicas de los hallazgos, examina las fortalezas y limitaciones del enfoque propuesto, y sugiere direcciones para trabajo futuro.
+
+\textbf{Capítulo 7: Conclusiones} sintetiza los aportes principales del trabajo, evalúa el cumplimiento de objetivos, destaca las contribuciones científicas y presenta recomendaciones finales.
+
+\textbf{Apéndices} complementan el texto principal con demostraciones matemáticas detalladas (Apéndice A), descripción de la arquitectura de software (Apéndice B), tablas completas de resultados experimentales (Apéndice C), y guía de reproducción de experimentos (Apéndice D).
+
+\section{Consideraciones Éticas}
+\label{sec:etica}
+
+El desarrollo de sistemas de inteligencia artificial para aplicaciones médicas requiere consideración cuidadosa de aspectos éticos y regulatorios:
+
+\begin{itemize}
+    \item \textbf{Privacidad de datos:} Todas las imágenes utilizadas provienen de datasets públicos anonimizados. No se utilizaron datos de pacientes identificables.
+
+    \item \textbf{Propósito asistencial:} El sistema se concibe como herramienta de asistencia al diagnóstico, no como reemplazo del criterio clínico del radiólogo.
+
+    \item \textbf{Transparencia y explicabilidad:} Se proveen visualizaciones de predicciones y métricas de confianza para facilitar la interpretación clínica.
+
+    \item \textbf{Sesgos y equidad:} Se reconoce la limitación de validación en subgrupos demográficos específicos y se recomienda validación adicional antes de despliegue clínico.
+
+    \item \textbf{Reproducibilidad:} Todo el código fuente, experimentos y resultados se documentan exhaustivamente para facilitar reproducción y auditoría independiente.
+\end{itemize}
+
+El cumplimiento de regulaciones específicas (FDA, CE marking, etc.) queda fuera del alcance de esta tesis académica, pero se reconoce su necesidad para despliegue clínico real.

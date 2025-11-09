@@ -1,0 +1,217 @@
+\documentclass[12pt,a4paper,twoside,openright]{book}
+
+% ============================================
+% PAQUETES ESENCIALES
+% ============================================
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+% Geometría de página
+\usepackage[top=2.5cm, bottom=2.5cm, left=3cm, right=2.5cm]{geometry}
+
+% Matemáticas
+\usepackage{amsmath,amsthm,amssymb,amsfonts}
+\usepackage{mathtools}
+\usepackage{bm} % vectores en negrita
+
+% Gráficos y figuras
+\usepackage{graphicx}
+\usepackage{subfig}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes,arrows,calc}
+
+% Tablas
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{longtable}
+
+% Algoritmos y código
+\usepackage[ruled,vlined,linesnumbered,spanish]{algorithm2e}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Configuración de listings para código Python
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    language=Python
+}
+\lstset{style=pythonstyle}
+
+% Referencias cruzadas y enlaces
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{cleveref}
+
+% Bibliografía
+\usepackage[backend=biber,style=ieee,sorting=none]{biblatex}
+\addbibresource{bibliografia.bib}
+
+% Encabezados y pies de página
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\slshape \leftmark}
+\fancyhead[RO]{\slshape \rightmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Espaciado
+\usepackage{setspace}
+\onehalfspacing
+
+% Otros paquetes útiles
+\usepackage{enumitem}
+\usepackage{caption}
+\captionsetup[figure]{font=small,labelfont=bf}
+\captionsetup[table]{font=small,labelfont=bf}
+
+% ============================================
+% DEFINICIONES MATEMÁTICAS
+% ============================================
+\newtheorem{definition}{Definición}[chapter]
+\newtheorem{theorem}{Teorema}[chapter]
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+\newtheorem{corollary}[theorem]{Corolario}
+
+\theoremstyle{definition}
+\newtheorem{example}{Ejemplo}[chapter]
+\newtheorem{remark}{Observación}[chapter]
+
+% Operadores matemáticos personalizados
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\ReLU}{ReLU}
+\DeclareMathOperator{\sigmoid}{sigmoid}
+
+% ============================================
+% INFORMACIÓN DE LA TESIS
+% ============================================
+\title{%
+    \Large\textbf{SISTEMA DE PREDICCIÓN AUTOMÁTICA DE LANDMARKS ANATÓMICOS\\
+    EN RADIOGRAFÍAS DE TÓRAX MEDIANTE REDES NEURONALES\\
+    CONVOLUCIONALES CON RESTRICCIONES GEOMÉTRICAS}
+}
+
+\author{[Nombre del Estudiante]}
+\date{\today}
+
+% Información adicional
+\newcommand{\universidad}{[Nombre de la Universidad]}
+\newcommand{\facultad}{[Facultad de Ingeniería / Ciencias]}
+\newcommand{\programa}{Maestría en [Ingeniería de Sistemas / Ciencia de Datos / Inteligencia Artificial]}
+\newcommand{\ciudad}{[Ciudad]}
+\newcommand{\pais}{[País]}
+\newcommand{\anio}{2025}
+
+% ============================================
+% DOCUMENTO
+% ============================================
+\begin{document}
+
+% Páginas preliminares
+\frontmatter
+
+% Portada
+\begin{titlepage}
+    \begin{center}
+        \vspace*{1cm}
+
+        \Large\textbf{\universidad}\\[0.5cm]
+        \large\textbf{\facultad}\\[0.5cm]
+        \large\textbf{\programa}\\[2cm]
+
+        \LARGE\textbf{SISTEMA DE PREDICCIÓN AUTOMÁTICA DE LANDMARKS\\
+        ANATÓMICOS EN RADIOGRAFÍAS DE TÓRAX\\
+        MEDIANTE REDES NEURONALES CONVOLUCIONALES\\
+        CON RESTRICCIONES GEOMÉTRICAS}\\[3cm]
+
+        \large
+        \textbf{[Nombre Completo del Estudiante]}\\[2cm]
+
+        \normalsize
+        Tesis presentada como requisito parcial para optar al título de:\\
+        \textbf{Magíster en [Programa]}\\[2cm]
+
+        \textbf{Director de Tesis:}\\
+        [Nombre del Director]\\
+        [Título académico]\\[1.5cm]
+
+        \ciudad, \pais\\
+        \anio
+
+    \end{center}
+\end{titlepage}
+
+% Página de aprobación (opcional)
+\cleardoublepage
+\thispagestyle{empty}
+\vspace*{8cm}
+\begin{flushright}
+\textit{``La ciencia es una forma de investigar,\\
+no un conjunto de hechos.''}\\
+-- Carl Sagan
+\end{flushright}
+
+% Resumen
+\cleardoublepage
+\include{capitulos/00_resumen}
+
+% Tabla de contenidos
+\cleardoublepage
+\tableofcontents
+
+% Lista de figuras
+\cleardoublepage
+\listoffigures
+
+% Lista de tablas
+\cleardoublepage
+\listoftables
+
+% Capítulos principales
+\mainmatter
+
+\include{capitulos/01_introduccion}
+\include{capitulos/02_estado_del_arte}
+\include{capitulos/03_marco_teorico}
+\include{capitulos/04_metodologia}
+\include{capitulos/05_resultados}
+\include{capitulos/06_discusion}
+\include{capitulos/07_conclusiones}
+
+% Bibliografía
+\cleardoublepage
+\printbibliography[heading=bibintoc,title={Referencias Bibliográficas}]
+
+% Apéndices
+\appendix
+\include{apendices/apendice_a_matematicas}
+\include{apendices/apendice_b_arquitectura}
+\include{apendices/apendice_c_resultados}
+\include{apendices/apendice_d_guia_uso}
+
+\end{document}

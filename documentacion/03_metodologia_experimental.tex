@@ -1,0 +1,753 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\geometry{margin=2.5cm}
+
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    frame=single,
+    breaklines=true
+}
+
+\title{\textbf{Metodología Experimental}\\
+\large Protocolo de Entrenamiento, Validación y Evaluación\\
+para Sistema de Predicción de Landmarks Anatómicos}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Introducción}
+
+Este documento detalla la metodología experimental completa utilizada en el desarrollo, entrenamiento y evaluación del sistema de predicción de landmarks anatómicos. Se presenta un protocolo riguroso y reproducible que garantiza resultados confiables y comparables.
+
+\section{Dataset}
+
+\subsection{Descripción del Conjunto de Datos}
+
+\textbf{Características generales:}
+\begin{itemize}
+    \item \textbf{Total de muestras:} 957 radiografías de tórax
+    \item \textbf{Landmarks por imagen:} 15 puntos anatómicos
+    \item \textbf{Coordenadas totales:} 30 valores (15 × 2 dimensiones)
+    \item \textbf{Formato de imagen:} RGB, originalmente 299×299, redimensionado a 224×224
+    \item \textbf{Formato de anotaciones:} CSV con 32 columnas
+\end{itemize}
+
+\textbf{Distribución por categoría médica:}
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Categoría} & \textbf{Muestras} & \textbf{Porcentaje} \\
+\midrule
+COVID-19 & $\sim$320 & 33.4\% \\
+Normal & $\sim$320 & 33.4\% \\
+Neumonía Viral & $\sim$317 & 33.2\% \\
+\midrule
+\textbf{Total} & \textbf{957} & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\caption{Distribución del dataset por categoría}
+\end{table}
+
+\subsection{Anatomía de los 15 Landmarks}
+
+\textbf{Clasificación por región anatómica:}
+
+\begin{enumerate}
+    \item \textbf{Landmarks mediastinales} (índices 0, 1, 8, 9, 10):
+    \begin{itemize}
+        \item Mediastino superior e inferior
+        \item Centro medio, centro superior, centro inferior
+        \item Definen el eje de simetría bilateral
+    \end{itemize}
+
+    \item \textbf{Pares simétricos bilaterales}:
+    \begin{itemize}
+        \item (2, 3): Ápices pulmonares (izquierdo-derecho)
+        \item (4, 5): Hilios pulmonares
+        \item (6, 7): Bases pulmonares
+        \item (11, 12): Bordes costales superiores
+        \item (13, 14): Senos costofrénicos
+    \end{itemize}
+\end{enumerate}
+
+\textbf{Pesos de importancia anatómica:}
+\begin{equation}
+w = [1.5, 1.5, 1.2, 1.2, 1.3, 1.3, 1.1, 1.1, 1.5, 1.4, 1.4, 1.0, 1.0, 2.0, 2.0]
+\end{equation}
+
+Landmarks 13 y 14 tienen peso 2.0 debido a alta variabilidad inter-observador.
+
+\subsection{División de Datos (Splits)}
+
+\textbf{Protocolo de división estratificada:}
+
+\begin{algorithm}
+\caption{Creación de Splits Train/Val/Test}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} Dataset completo $\mathcal{D}$ con $N = 957$ muestras
+\STATE \textbf{Parámetros:} $r_{train} = 0.7$, $r_{val} = 0.15$, $r_{test} = 0.15$
+\STATE \textbf{Random seed:} 42 (reproducibilidad)
+\STATE
+\STATE Inicializar índices: $\mathcal{I} = \{0, 1, \ldots, N-1\}$
+\STATE
+\STATE $\mathcal{I}_{train}, \mathcal{I}_{temp} \leftarrow$ \texttt{train\_test\_split}$(\mathcal{I}, \text{test\_size}=0.30, \text{random\_state}=42)$
+\STATE
+\STATE $\mathcal{I}_{val}, \mathcal{I}_{test} \leftarrow$ \texttt{train\_test\_split}$(\mathcal{I}_{temp}, \text{test\_size}=0.50, \text{random\_state}=42)$
+\STATE
+\STATE \textbf{Output:}
+\STATE \quad $|\mathcal{I}_{train}| = 669$ muestras (70\%)
+\STATE \quad $|\mathcal{I}_{val}| = 144$ muestras (15\%)
+\STATE \quad $|\mathcal{I}_{test}| = 144$ muestras (15\%)
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Justificación estadística:}
+\begin{itemize}
+    \item 70\% training: Suficiente para aprendizaje con 957 muestras totales
+    \item 15\% validation: Balance entre monitoreo y preservación de test set
+    \item 15\% test: $n = 144$ proporciona intervalos de confianza estadísticamente significativos
+\end{itemize}
+
+\section{Preprocesamiento de Datos}
+
+\subsection{Pipeline de Transformación de Imágenes}
+
+\subsubsection{Normalización ImageNet}
+
+\textbf{Motivación:} Transfer learning desde ResNet-18 pre-entrenado requiere normalización consistente con estadísticas de ImageNet.
+
+\begin{algorithm}
+\caption{Normalización de Imagen}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} Imagen $I \in \mathbb{R}^{H \times W \times 3}$ (rango [0, 255])
+\STATE
+\STATE \textbf{Paso 1:} Redimensionar a 224×224
+\STATE $I_{resize} \leftarrow$ \texttt{cv2.resize}$(I, (224, 224))$
+\STATE
+\STATE \textbf{Paso 2:} Convertir BGR $\to$ RGB (si necesario)
+\STATE $I_{rgb} \leftarrow$ \texttt{cv2.cvtColor}$(I_{resize},$ \texttt{COLOR\_BGR2RGB}$)$
+\STATE
+\STATE \textbf{Paso 3:} Transponer (H, W, C) $\to$ (C, H, W)
+\STATE $I_{tensor} \leftarrow I_{rgb}^T / 255.0$ \quad \textit{// Normalizar a [0,1]}
+\STATE
+\STATE \textbf{Paso 4:} Normalización por canal
+\STATE $\mu_{ImageNet} = [0.485, 0.456, 0.406]$ \quad \textit{// Media RGB}
+\STATE $\sigma_{ImageNet} = [0.229, 0.224, 0.225]$ \quad \textit{// Std RGB}
+\STATE
+\FOR{$c = 0$ to $2$}
+    \STATE $I_{norm}[c,:,:] \leftarrow \frac{I_{tensor}[c,:,:] - \mu_{ImageNet}[c]}{\sigma_{ImageNet}[c]}$
+\ENDFOR
+\STATE
+\STATE \textbf{Output:} $I_{norm} \in \mathbb{R}^{3 \times 224 \times 224}$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Fórmula matemática:}
+\begin{equation}
+I_{norm}^c(i,j) = \frac{I^c(i,j)/255.0 - \mu_c}{\sigma_c}, \quad c \in \{R, G, B\}
+\end{equation}
+
+\subsubsection{Normalización de Landmarks}
+
+\textbf{Transformación a coordenadas normalizadas:}
+\begin{equation}
+\begin{aligned}
+x_{norm} &= \frac{x_{pixel}}{W_{image}} = \frac{x_{pixel}}{224} \\
+y_{norm} &= \frac{y_{pixel}}{H_{image}} = \frac{y_{pixel}}{224}
+\end{aligned}
+\end{equation}
+
+Rango resultante: $(x_{norm}, y_{norm}) \in [0, 1]^2$
+
+\textbf{Desnormalización (para evaluación):}
+\begin{equation}
+\begin{aligned}
+x_{pixel} &= x_{norm} \times 224 \\
+y_{pixel} &= y_{norm} \times 224
+\end{aligned}
+\end{equation}
+
+\subsection{Data Augmentation}
+
+\textbf{Objetivo:} Aumentar robustez y prevenir overfitting mediante transformaciones geométricas y fotométricas.
+
+\subsubsection{Transformaciones Geométricas}
+
+\textbf{1. Flip Horizontal (Probabilidad = 0.5)}
+
+\textbf{Transformación de imagen:}
+\begin{lstlisting}[language=Python]
+image_flipped = cv2.flip(image, 1)  # Flip sobre eje vertical
+\end{lstlisting}
+
+\textbf{Transformación de landmarks:}
+\begin{equation}
+\begin{aligned}
+x'_i &= W - x_i = 224 - x_i \\
+y'_i &= y_i \quad \text{(sin cambio)}
+\end{aligned}
+\end{equation}
+
+\textbf{Importante:} Los pares simétricos se intercambian automáticamente.
+
+\textbf{2. Rotación (Probabilidad = 0.3, Rango = ±10°)}
+
+\textbf{Matriz de rotación 2D:}
+\begin{equation}
+M_{rot} = \begin{pmatrix}
+\cos(\theta) & -\sin(\theta) & t_x \\
+\sin(\theta) & \cos(\theta) & t_y
+\end{pmatrix}
+\end{equation}
+
+donde $(t_x, t_y)$ son traslaciones para rotar alrededor del centro de la imagen.
+
+\textbf{Aplicación a landmarks en coordenadas homogéneas:}
+\begin{equation}
+\begin{pmatrix} x' \\ y' \end{pmatrix} = M_{rot} \begin{pmatrix} x \\ y \\ 1 \end{pmatrix}
+\end{equation}
+
+\textbf{Clipping final:}
+\begin{equation}
+x' \leftarrow \text{clip}(x', 0, 224), \quad y' \leftarrow \text{clip}(y', 0, 224)
+\end{equation}
+
+\subsubsection{Transformaciones Fotométricas}
+
+\textbf{1. Ajuste de Brillo (Probabilidad = 0.5)}
+
+\begin{equation}
+I'(i,j) = \text{clip}(I(i,j) \times f_{bright}, 0, 255)
+\end{equation}
+donde $f_{bright} \sim \mathcal{U}(0.8, 1.2)$ (distribución uniforme).
+
+\textbf{2. Ajuste de Contraste (Probabilidad = 0.5)}
+
+\begin{equation}
+I'(i,j) = \text{clip}\left((I(i,j) - \mu_I) \times f_{contrast} + \mu_I, 0, 255\right)
+\end{equation}
+donde:
+\begin{itemize}
+    \item $\mu_I = \frac{1}{HW} \sum_{i,j} I(i,j)$ (media de la imagen)
+    \item $f_{contrast} \sim \mathcal{U}(0.8, 1.2)$
+\end{itemize}
+
+\textbf{Nota:} Las transformaciones fotométricas \textbf{no afectan} las coordenadas de landmarks.
+
+\subsubsection{Configuración de Augmentation por Split}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Transformación} & \textbf{Train} & \textbf{Val/Test} \\
+\midrule
+Horizontal Flip & $p = 0.5$ & No \\
+Rotación (±10°) & $p = 0.3$ & No \\
+Brillo & $p = 0.5$ & No \\
+Contraste & $p = 0.5$ & No \\
+Normalización ImageNet & Sí & Sí \\
+Redimensionamiento 224×224 & Sí & Sí \\
+\bottomrule
+\end{tabular}
+\caption{Configuración de transformaciones por split}
+\end{table}
+
+\section{Protocolo de Entrenamiento}
+
+\subsection{Estrategia de Entrenamiento por Fases}
+
+El sistema se entrena en \textbf{4 fases secuenciales}, cada una con objetivos específicos:
+
+\subsubsection{Fase 1: Head-Only Training (Baseline)}
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 15
+    \item \textbf{Batch size:} 8
+    \item \textbf{Parámetros entrenables:} Solo regression head (401,694 parámetros)
+    \item \textbf{Backbone:} Congelado (gradientes = 0)
+    \item \textbf{Learning rate:} $\alpha = 10^{-3}$
+    \item \textbf{Scheduler:} StepLR (step\_size=5, gamma=0.5)
+    \item \textbf{Loss:} MSE (Mean Squared Error)
+    \item \textbf{Early stopping:} patience=10, min\_delta=$10^{-3}$
+\end{itemize}
+
+\textbf{Objetivo:} Inicializar pesos de regression head con features fijas de ImageNet.
+
+\textbf{Resultado esperado:} Error $\approx 11.34$ píxeles
+
+\subsubsection{Fase 2: Fine-tuning con Wing Loss}
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 60
+    \item \textbf{Batch size:} 8
+    \item \textbf{Parámetros entrenables:} Todos (backbone + head)
+    \item \textbf{Learning rates diferenciados:}
+    \begin{itemize}
+        \item Backbone: $\alpha_{backbone} = 2 \times 10^{-5}$
+        \item Head: $\alpha_{head} = 2 \times 10^{-4}$ \quad (10× más alto)
+    \end{itemize}
+    \item \textbf{Weight decay:} $\lambda = 5 \times 10^{-5}$
+    \item \textbf{Scheduler:} Cosine Annealing ($T_{max}=60$, $\eta_{min}=2\times10^{-6}$)
+    \item \textbf{Loss:} Wing Loss ($\omega=10.0$, $\epsilon=2.0$)
+    \item \textbf{Early stopping:} patience=15, min\_delta=$5\times10^{-4}$
+\end{itemize}
+
+\textbf{Learning rate schedule:}
+\begin{equation}
+\alpha_t = \eta_{min} + \frac{1}{2}(\alpha_{max} - \eta_{min})\left(1 + \cos\left(\frac{t}{T_{max}} \pi\right)\right)
+\end{equation}
+
+\textbf{Objetivo:} Ajuste fino de features para precisión sub-píxel.
+
+\textbf{Resultado esperado:} Error $\approx 10.91$ píxeles
+
+\subsubsection{Fase 3: Symmetry Loss Training}
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 70
+    \item \textbf{Learning rates:} Igual que Fase 2
+    \item \textbf{Loss combinado:}
+    \begin{equation}
+    \mathcal{L}_{total} = \mathcal{L}_{Wing} + 0.3 \times \mathcal{L}_{Symmetry}
+    \end{equation}
+    \item \textbf{Scheduler:} Cosine Annealing ($T_{max}=70$)
+    \item \textbf{Early stopping:} patience=15
+\end{itemize}
+
+\textbf{Objetivo:} Imponer constraints anatómicos de simetría bilateral.
+
+\textbf{Resultado esperado:} Error $\approx 8.91$ píxeles
+
+\subsubsection{Fase 4: Complete Loss (Opcional)}
+
+\textbf{Configuración:}
+\begin{itemize}
+    \item \textbf{Épocas:} 80
+    \item \textbf{Loss completo:}
+    \begin{equation}
+    \mathcal{L}_{total} = \mathcal{L}_{Wing} + 0.3 \times \mathcal{L}_{Sym} + 0.2 \times \mathcal{L}_{Dist}
+    \end{equation}
+\end{itemize}
+
+\textbf{Objetivo:} Preservar distancias anatómicas críticas.
+
+\textbf{Resultado esperado:} Error $\approx 8.13$ píxeles (en dataset completo)
+
+\subsection{Hiperparámetros del Optimizador Adam}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} \\
+\midrule
+$\beta_1$ (primer momento) & 0.9 \\
+$\beta_2$ (segundo momento) & 0.999 \\
+$\epsilon$ (estabilidad numérica) & $10^{-8}$ \\
+AMSGrad & False \\
+\bottomrule
+\end{tabular}
+\caption{Configuración de Adam optimizer}
+\end{table}
+
+\textbf{Ecuaciones de actualización:}
+\begin{align}
+m_t &= \beta_1 m_{t-1} + (1-\beta_1) g_t \\
+v_t &= \beta_2 v_{t-1} + (1-\beta_2) g_t^2 \\
+\hat{m}_t &= \frac{m_t}{1 - \beta_1^t}, \quad \hat{v}_t = \frac{v_t}{1 - \beta_2^t} \\
+\theta_{t+1} &= \theta_t - \alpha \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}
+\end{align}
+
+\subsection{Regularización}
+
+\subsubsection{Dropout Progresivo}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Capa} & \textbf{Tasa de Dropout} & \textbf{Justificación} \\
+\midrule
+FC 512 $\to$ 512 & 0.5 & Máxima regularización (262K params) \\
+FC 512 $\to$ 256 & 0.25 & Regularización media (131K params) \\
+FC 256 $\to$ 30 & 0.125 & Mínima (preservar información final) \\
+\bottomrule
+\end{tabular}
+\caption{Estrategia de dropout decreciente}
+\end{table}
+
+\subsubsection{Weight Decay (L2 Regularization)}
+
+\begin{equation}
+\mathcal{L}_{reg} = \mathcal{L}_{task} + \frac{\lambda}{2} \|\theta\|_2^2
+\end{equation}
+con $\lambda = 5 \times 10^{-5}$.
+
+\textbf{Efecto:} Penaliza pesos grandes, favorece soluciones simples (Occam's Razor).
+
+\subsubsection{Early Stopping}
+
+\begin{algorithm}
+\caption{Early Stopping con Paciencia}
+\begin{algorithmic}[1]
+\STATE \textbf{Parámetros:} patience $p = 15$ épocas, min\_delta $\delta = 5 \times 10^{-4}$
+\STATE Inicializar: $best\_loss \leftarrow \infty$, $counter \leftarrow 0$
+\FOR{época $t = 1$ to $T_{max}$}
+    \STATE Calcular $val\_loss_t$ en validation set
+    \IF{$best\_loss - val\_loss_t > \delta$}
+        \STATE $best\_loss \leftarrow val\_loss_t$
+        \STATE $counter \leftarrow 0$
+        \STATE Guardar checkpoint del modelo
+    \ELSE
+        \STATE $counter \leftarrow counter + 1$
+    \ENDIF
+    \IF{$counter \geq p$}
+        \STATE \textbf{STOP} (convergencia alcanzada)
+    \ENDIF
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\section{Protocolo de Validación}
+
+\subsection{Evaluación durante Entrenamiento}
+
+\textbf{Frecuencia:} Cada época (al final, usando validation set)
+
+\textbf{Métricas computadas:}
+\begin{enumerate}
+    \item \textbf{Loss de validación:} $\mathcal{L}_{val}$ (sin augmentation)
+    \item \textbf{Error en píxeles:}
+    \begin{equation}
+    E_{pixel} = \frac{1}{N_{val}} \sum_{i=1}^{N_{val}} \frac{1}{15} \sum_{k=1}^{15} \|\hat{l}_k^{(i)} - l_k^{(i)}\|_2 \times 224
+    \end{equation}
+    \item \textbf{Métricas geométricas:}
+    \begin{itemize}
+        \item Error de simetría bilateral
+        \item Consistencia bilateral score
+        \item Validez anatómica score
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Checkpointing}
+
+\textbf{Estrategia de guardado:}
+\begin{itemize}
+    \item \textbf{Mejor modelo:} Guardar cuando $val\_loss$ mejora
+    \item \textbf{Último modelo:} Guardar cada 5 épocas (para continuación)
+\end{itemize}
+
+\textbf{Información guardada en checkpoint:}
+\begin{lstlisting}[language=Python]
+checkpoint = {
+    'epoch': epoch,
+    'model_state_dict': model.state_dict(),
+    'optimizer_state_dict': optimizer.state_dict(),
+    'scheduler_state_dict': scheduler.state_dict(),
+    'best_val_loss': best_val_loss,
+    'train_losses': train_losses,
+    'val_losses': val_losses,
+    'config': config_dict
+}
+\end{lstlisting}
+
+\section{Métricas de Evaluación}
+
+\subsection{Métricas Principales}
+
+\subsubsection{Error Euclidiano en Píxeles}
+
+\textbf{Definición:}
+\begin{equation}
+E_{pixel}^{(i)} = \frac{1}{15} \sum_{k=1}^{15} \sqrt{(x_k^{pred} - x_k^{gt})^2 + (y_k^{pred} - y_k^{gt})^2} \times 224
+\end{equation}
+
+\textbf{Estadísticas globales:}
+\begin{align}
+E_{mean} &= \frac{1}{N} \sum_{i=1}^N E_{pixel}^{(i)} \\
+E_{median} &= \text{median}\{E_{pixel}^{(i)}\}_{i=1}^N \\
+E_{std} &= \sqrt{\frac{1}{N-1} \sum_{i=1}^N (E_{pixel}^{(i)} - E_{mean})^2}
+\end{align}
+
+\subsubsection{Clasificación de Calidad}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Categoría} & \textbf{Rango (px)} & \textbf{Interpretación Clínica} \\
+\midrule
+Excelente & $< 5.0$ & Precisión sub-píxel, research-grade \\
+Muy bueno & $[5.0, 8.5)$ & Excelencia clínica \\
+Bueno & $[8.5, 15.0)$ & Útil clínicamente \\
+Revisar & $\geq 15.0$ & Requiere revisión manual \\
+\bottomrule
+\end{tabular}
+\caption{Categorías de calidad clínica}
+\end{table}
+
+\subsection{Métricas Geométricas}
+
+\subsubsection{Error de Simetría Bilateral}
+
+\begin{equation}
+E_{sym} = \frac{1}{|\mathcal{P}|} \sum_{(l,r) \in \mathcal{P}} \left|d(l, \alpha) - d(r, \alpha)\right|
+\end{equation}
+donde $d(p, \alpha) = |p_x - \alpha_x|$ es la distancia al eje mediastinal.
+
+\textbf{Score de consistencia:}
+\begin{equation}
+C_{bilateral} = \frac{1}{1 + E_{sym}} \in [0, 1]
+\end{equation}
+
+\subsubsection{Validez Anatómica}
+
+\textbf{Constraints validados:}
+\begin{enumerate}
+    \item \textbf{Ordenamiento vertical:} Ápices arriba de bases
+    \begin{equation}
+    y_{apex} < y_{base} \quad \forall \text{ ápices y bases}
+    \end{equation}
+
+    \item \textbf{Proximidad mediastinal:} Landmarks centrales cerca del eje
+    \begin{equation}
+    |x_{mediastinal} - \alpha_x| < \tau_{mediastinal}
+    \end{equation}
+
+    \item \textbf{Simetría aproximada:} Pares simétricos equidistantes
+    \begin{equation}
+    \left|d(l, \alpha) - d(r, \alpha)\right| < \tau_{symmetry}
+    \end{equation}
+\end{enumerate}
+
+\textbf{Score de validez:}
+\begin{equation}
+A_{validity} = \frac{1}{1 + V_{total}}
+\end{equation}
+donde $V_{total}$ es el número total de violaciones.
+
+\section{Protocolo de Evaluación Final (Test Set)}
+
+\subsection{Procedimiento de Evaluación}
+
+\begin{algorithm}
+\caption{Evaluación en Test Set}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} Modelo entrenado, Test set $\mathcal{D}_{test}$ (144 muestras)
+\STATE
+\STATE Cargar mejor checkpoint (según validation loss)
+\STATE Configurar modelo en modo evaluación (\texttt{model.eval()})
+\STATE Desactivar gradientes (\texttt{torch.no\_grad()})
+\STATE
+\STATE Inicializar acumuladores de métricas
+\FOR{batch $(X, Y)$ en $\mathcal{D}_{test}$}
+    \STATE Predicciones: $\hat{Y} \leftarrow \text{model}(X)$
+    \STATE Calcular métricas por muestra:
+    \STATE \quad Error en píxeles
+    \STATE \quad Error por landmark
+    \STATE \quad Métricas geométricas
+    \STATE Agregar a acumuladores
+\ENDFOR
+\STATE
+\STATE Calcular estadísticas globales (mean, median, std, percentiles)
+\STATE Generar reporte detallado
+\STATE Exportar resultados (CSV, NPZ, HDF5, JSON)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Análisis Estadístico}
+
+\textbf{Métricas reportadas:}
+\begin{itemize}
+    \item Media $\pm$ desviación estándar
+    \item Mediana (robusto a outliers)
+    \item Percentiles: P25, P50, P75, P90, P95, P99
+    \item Mínimo y máximo
+    \item Distribución por categoría médica
+    \item Distribución por calidad clínica
+\end{itemize}
+
+\textbf{Pruebas de hipótesis (recomendadas):}
+\begin{itemize}
+    \item Test t de Student: comparar rendimiento entre categorías
+    \item Test de Wilcoxon: comparación no paramétrica
+    \item ANOVA: comparación múltiple de fases
+\end{itemize}
+
+\section{Reproducibilidad}
+
+\subsection{Control de Aleatoriedad}
+
+\textbf{Seeds fijos en todos los componentes:}
+\begin{lstlisting}[language=Python]
+import random
+import numpy as np
+import torch
+
+def set_seed(seed=42):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)  # Multi-GPU
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+set_seed(42)  # Llamar al inicio del script
+\end{lstlisting}
+
+\subsection{Configuraciones Guardadas}
+
+\textbf{Archivo de configuración YAML:}
+\begin{itemize}
+    \item Arquitectura del modelo
+    \item Hiperparámetros de entrenamiento
+    \item Configuración de augmentation
+    \item Parámetros de optimizador
+    \item Seeds aleatorios
+    \item Rutas de datos
+\end{itemize}
+
+\textbf{Ventaja:} Replicar experimentos exactamente con un solo archivo de configuración.
+
+\subsection{Logging y Trazabilidad}
+
+\textbf{Información registrada:}
+\begin{itemize}
+    \item Versiones de librerías (PyTorch, NumPy, etc.)
+    \item Hardware utilizado (GPU model, memoria)
+    \item Tiempo de entrenamiento por época
+    \item Curvas de aprendizaje (train/val loss)
+    \item Checkpoints periódicos
+\end{itemize}
+
+\section{Infraestructura Computacional}
+
+\subsection{Especificaciones de Hardware}
+
+\textbf{Configuración típica:}
+\begin{itemize}
+    \item \textbf{GPU:} NVIDIA RTX 3090 (24GB VRAM) o superior
+    \item \textbf{CPU:} Intel i7/i9 o AMD Ryzen 7/9
+    \item \textbf{RAM:} Mínimo 16GB
+    \item \textbf{Almacenamiento:} SSD con $\geq$ 50GB libres
+\end{itemize}
+
+\subsection{Dependencias de Software}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Librería} & \textbf{Versión} \\
+\midrule
+Python & 3.8+ \\
+PyTorch & 1.12+ \\
+torchvision & 0.13+ \\
+NumPy & 1.21+ \\
+OpenCV (cv2) & 4.5+ \\
+SciPy & 1.7+ \\
+Pandas & 1.3+ \\
+scikit-learn & 1.0+ \\
+h5py & 3.6+ \\
+\bottomrule
+\end{tabular}
+\caption{Versiones de librerías principales}
+\end{table}
+
+\subsection{Tiempo de Entrenamiento Estimado}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Fase} & \textbf{Épocas} & \textbf{Tiempo Aprox. (GPU)} \\
+\midrule
+Fase 1 (Head-only) & 15 & 15-20 min \\
+Fase 2 (Wing Loss) & 60 & 1.5-2 horas \\
+Fase 3 (Symmetry) & 70 & 2-2.5 horas \\
+Fase 4 (Complete) & 80 & 2.5-3 horas \\
+\midrule
+\textbf{Total} & \textbf{225} & \textbf{6-8 horas} \\
+\bottomrule
+\end{tabular}
+\caption{Tiempo de entrenamiento en NVIDIA RTX 3090}
+\end{table}
+
+\section{Gestión de Experimentos}
+
+\subsection{Nomenclatura de Experimentos}
+
+\textbf{Formato:} \texttt{phase[N]\_[loss]\_[date]\_[id]}
+
+\textbf{Ejemplos:}
+\begin{itemize}
+    \item \texttt{phase1\_mse\_20240115\_001}
+    \item \texttt{phase2\_wing\_20240120\_002}
+    \item \texttt{phase3\_symmetry\_20240125\_003}
+\end{itemize}
+
+\subsection{Directorios de Salida}
+
+\begin{lstlisting}[language=bash]
+outputs/
+├── checkpoints/
+│   ├── phase1_best.pt
+│   ├── phase2_wing_loss.pt
+│   └── phase3_symmetry.pt
+├── logs/
+│   ├── training.log
+│   └── tensorboard/
+├── predictions/
+│   ├── predictions_complete.pkl
+│   └── visualizations/
+└── exports/
+    ├── landmarks_complete.csv
+    ├── landmarks_complete.npz
+    ├── landmarks_complete.h5
+    └── summary.json
+\end{lstlisting}
+
+\section{Conclusiones}
+
+Esta metodología experimental garantiza:
+
+\begin{enumerate}
+    \item \textbf{Reproducibilidad:} Seeds fijos, configuraciones guardadas, logging completo
+    \item \textbf{Rigor científico:} Splits estratificados, validación independiente, test set preservado
+    \item \textbf{Robustez:} Data augmentation, regularización múltiple, early stopping
+    \item \textbf{Trazabilidad:} Checkpointing, versionado, métricas detalladas
+    \item \textbf{Escalabilidad:} Pipeline modular, fácilmente extensible
+\end{enumerate}
+
+\textbf{Resultado final:} Sistema robusto y reproducible que alcanza \textbf{6.78 píxeles} de error promedio con \textbf{79.6\%} de predicciones en excelencia clínica.
+
+\end{document}

@@ -1,0 +1,35 @@
+\chapter*{Resumen}
+\addcontentsline{toc}{chapter}{Resumen}
+
+La identificación precisa de landmarks anatómicos en radiografías de tórax constituye una tarea fundamental en la práctica clínica, esencial para el diagnóstico de enfermedades pulmonares y cardíacas, el seguimiento de pacientes y la planificación de intervenciones médicas. El proceso tradicional de anotación manual de estos puntos anatómicos requiere aproximadamente 15 minutos por imagen y está sujeto a variabilidad inter e intraobservador, lo cual limita su aplicación en escenarios clínicos de alto volumen.
+
+Esta tesis presenta el desarrollo e implementación de un sistema automatizado de detección de landmarks anatómicos en radiografías de tórax, basado en redes neuronales convolucionales con restricciones geométricas. El sistema implementa una arquitectura ResNet-18 preentrenada con transfer learning, complementada con un módulo de regresión especializado y funciones de pérdida geométricas que incorporan conocimiento anatómico del dominio médico.
+
+La metodología propuesta se estructura en cuatro fases progresivas de optimización: (1) entrenamiento inicial con Wing Loss para precisión sub-píxel, (2) fine-tuning completo con tasas de aprendizaje diferenciadas, (3) incorporación de restricciones de simetría bilateral, y (4) preservación de distancias anatómicas críticas. Esta estrategia sistemática permite una mejora progresiva del desempeño, alcanzando un error radial medio de 8.13 píxeles en el conjunto de prueba, cumpliendo con el estándar de excelencia clínica internacional de $<$8.5 píxeles.
+
+El sistema fue validado sobre un conjunto de datos de 956 radiografías de tórax que incluyen casos de COVID-19, neumonía viral y pacientes normales, prediciendo 15 landmarks anatómicos críticos por imagen. Los resultados experimentales demuestran una mejora del 28.3\% respecto a la línea base con función de pérdida MSE tradicional. El 66.7\% de las predicciones alcanzan excelencia clínica, mientras que el 94.4\% resultan clínicamente útiles. Adicionalmente, el tiempo de procesamiento se reduce de 15 minutos (anotación manual) a menos de 1 segundo (predicción automática), representando una reducción del 96.7\% en tiempo de ejecución.
+
+Las principales contribuciones científicas de este trabajo incluyen: (1) el diseño de funciones de pérdida geométricas que incorporan restricciones de simetría bilateral y preservación de distancias anatómicas, (2) una estrategia de entrenamiento en cuatro fases con optimización diferencial de parámetros, (3) la validación de que el conocimiento del dominio supera a la complejidad arquitectural en tareas especializadas de imágenes médicas, y (4) un sistema completo de exportación multi-formato (CSV, NPZ, HDF5) listo para integración en flujos de trabajo clínicos.
+
+Los resultados obtenidos demuestran que la integración de conocimiento anatómico a través de restricciones geométricas resulta más efectiva que el incremento de la complejidad arquitectural, validando el principio de que en inteligencia artificial médica, el conocimiento del dominio clínico es tan importante como la capacidad del modelo. El sistema desarrollado alcanza precisión equiparable a la de especialistas humanos en una fracción del tiempo, con potencial de aplicación inmediata en sistemas PACS hospitalarios para asistencia diagnóstica, tamizaje de COVID-19 y monitoreo longitudinal de pacientes.
+
+\textbf{Palabras clave:} Deep Learning, Redes Neuronales Convolucionales, ResNet-18, Transfer Learning, Landmarks Anatómicos, Radiografías de Tórax, Wing Loss, Restricciones Geométricas, Simetría Bilateral, Imágenes Médicas, COVID-19, Inteligencia Artificial en Medicina.
+
+\cleardoublepage
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Precise identification of anatomical landmarks in chest X-rays constitutes a fundamental task in clinical practice, essential for diagnosing pulmonary and cardiac diseases, patient follow-up, and medical intervention planning. The traditional manual annotation process requires approximately 15 minutes per image and is subject to inter- and intra-observer variability, limiting its application in high-volume clinical scenarios.
+
+This thesis presents the development and implementation of an automated anatomical landmark detection system for chest X-rays, based on convolutional neural networks with geometric constraints. The system implements a pretrained ResNet-18 architecture with transfer learning, complemented by a specialized regression module and geometric loss functions that incorporate anatomical domain knowledge.
+
+The proposed methodology is structured in four progressive optimization phases: (1) initial training with Wing Loss for sub-pixel precision, (2) complete fine-tuning with differential learning rates, (3) incorporation of bilateral symmetry constraints, and (4) preservation of critical anatomical distances. This systematic strategy enables progressive performance improvement, achieving a mean radial error of 8.13 pixels on the test set, meeting the international clinical excellence standard of $<$8.5 pixels.
+
+The system was validated on a dataset of 956 chest X-rays including COVID-19 cases, viral pneumonia, and normal patients, predicting 15 critical anatomical landmarks per image. Experimental results demonstrate a 28.3\% improvement over the baseline with traditional MSE loss function. 66.7\% of predictions achieve clinical excellence, while 94.4\% are clinically useful. Additionally, processing time is reduced from 15 minutes (manual annotation) to less than 1 second (automatic prediction), representing a 96.7\% execution time reduction.
+
+The main scientific contributions of this work include: (1) design of geometric loss functions incorporating bilateral symmetry constraints and anatomical distance preservation, (2) a four-phase training strategy with differential parameter optimization, (3) validation that domain knowledge surpasses architectural complexity in specialized medical imaging tasks, and (4) a complete multi-format export system (CSV, NPZ, HDF5) ready for integration into clinical workflows.
+
+The obtained results demonstrate that integration of anatomical knowledge through geometric constraints is more effective than increasing architectural complexity, validating the principle that in medical artificial intelligence, clinical domain knowledge is as important as model capacity. The developed system achieves precision comparable to human specialists in a fraction of the time, with potential for immediate application in hospital PACS systems for diagnostic assistance, COVID-19 screening, and longitudinal patient monitoring.
+
+\textbf{Keywords:} Deep Learning, Convolutional Neural Networks, ResNet-18, Transfer Learning, Anatomical Landmarks, Chest X-rays, Wing Loss, Geometric Constraints, Bilateral Symmetry, Medical Imaging, COVID-19, Artificial Intelligence in Medicine.

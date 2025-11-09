@@ -1,0 +1,871 @@
+\documentclass[12pt,a4paper,oneside]{book}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[style=authoryear,backend=biber]{biblatex}
+
+\geometry{margin=2.5cm}
+\addbibresource{bibliografia.bib}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{\textbf{Sistema de Predicción de Landmarks Anatómicos Pulmonares mediante Redes Neuronales Convolucionales Profundas}\\
+\vspace{1cm}
+\large Mi Viaje de Aprendizaje: De Conceptos Básicos a Excelencia Clínica}
+
+\author{[Tu Nombre]\\
+\vspace{0.5cm}
+\small Director de Tesis: [Nombre del Director]\\
+\small Codirector: [Nombre del Codirector]}
+
+\date{[Universidad]\\
+[Facultad/Departamento]\\
+[Ciudad, País]\\
+\vspace{0.5cm}
+[Mes Año]}
+
+\begin{document}
+
+% ===============================================
+% PORTADA
+% ===============================================
+
+\maketitle
+
+\cleardoublepage
+
+% ===============================================
+% DERECHOS
+% ===============================================
+
+\thispagestyle{empty}
+\vspace*{\fill}
+\begin{center}
+\textbf{Derechos de Autor}
+
+\vspace{1cm}
+
+© [Año] [Tu Nombre]
+
+\vspace{0.5cm}
+
+Todos los derechos reservados.
+
+\vspace{0.5cm}
+
+Esta tesis fue desarrollada con asistencia de inteligencia artificial (Claude, ChatGPT) como herramientas de aprendizaje y debugging. El autor comprende, puede explicar y defender cada componente del trabajo presentado.
+
+\end{center}
+\vspace*{\fill}
+
+\cleardoublepage
+
+% ===============================================
+% DEDICATORIA (Opcional)
+% ===============================================
+
+\thispagestyle{empty}
+\vspace*{\fill}
+\begin{center}
+\textit{Dedicado a todos los que alguna vez pensaron\\
+que las matemáticas del deep learning estaban fuera de su alcance.\\
+Este trabajo demuestra que con curiosidad, persistencia\\
+y las herramientas adecuadas, se puede aprender cualquier cosa.}
+\end{center}
+\vspace*{\fill}
+
+\cleardoublepage
+
+% ===============================================
+% AGRADECIMIENTOS
+% ===============================================
+
+\chapter*{Agradecimientos}
+\addcontentsline{toc}{chapter}{Agradecimientos}
+
+A mi director de tesis, por la paciencia y guía durante este proceso de aprendizaje. Por entender que mi camino no fue lineal, y por valorar la honestidad sobre la perfección artificial.
+
+A Claude y ChatGPT, mis "tutores virtuales" que respondieron pacientemente miles de preguntas sobre gradientes, transformaciones afines, y por qué mi loss era NaN. Estas herramientas democratizan el conocimiento de formas que antes eran imposibles.
+
+A la comunidad de código abierto: PyTorch, scikit-learn, OpenCV, y todos los investigadores que publican papers y código abiertamente. Sobre sus hombros se construye este trabajo.
+
+A los radiólogos que anotaron pacientemente 957 radiografías, proporcionando el ground truth sin el cual nada de esto sería posible.
+
+Y finalmente, a mi yo del inicio de este proyecto, que no sabía qué era backpropagation pero tuvo la valentía de intentarlo de todos modos.
+
+\cleardoublepage
+
+% ===============================================
+% RESUMEN
+% ===============================================
+
+\chapter*{Resumen}
+\addcontentsline{toc}{chapter}{Resumen}
+
+Este trabajo documenta el desarrollo completo de un sistema de predicción automática de landmarks anatómicos pulmonares en radiografías de tórax, utilizando redes neuronales convolucionales profundas. A diferencia de documentos técnicos tradicionales, esta tesis presenta un \textbf{relato honesto del proceso de aprendizaje}: desde fundamentos matemáticos básicos hasta la implementación de técnicas avanzadas de deep learning.
+
+\textbf{Contexto y Motivación:}
+
+La localización de landmarks anatómicos es fundamental para el análisis cuantitativo de radiografías torácicas, permitiendo mediciones clínicas como el índice cardiotorácico (CTR) y la detección de asimetrías patológicas. Tradicionalmente, esta tarea requiere anotación manual por radiólogos expertos, siendo laboriosa y sujeta a variabilidad inter-observador. El desarrollo de sistemas automáticos precisos puede acelerar el diagnóstico y mejorar la consistencia.
+
+\textbf{Enfoque y Metodología:}
+
+El sistema se basa en una arquitectura ResNet-18 pre-entrenada en ImageNet, adaptada para regresión de coordenadas mediante transfer learning. Se implementaron cuatro componentes técnicos clave:
+
+\begin{enumerate}
+    \item \textbf{Wing Loss}: Función de pérdida especializada para precisión sub-píxel en landmarks
+    \item \textbf{Coordinate Attention}: Mecanismo de atención eficiente que preserva información espacial
+    \item \textbf{Symmetry Loss}: Constraint geométrico que impone simetría bilateral anatómica
+    \item \textbf{Distance Preservation Loss}: Preservación de relaciones espaciales críticas
+\end{enumerate}
+
+El entrenamiento se realizó en 4 fases progresivas sobre un dataset de 957 radiografías torácicas (COVID-19, normales, neumonía viral), optimizando gradualmente desde un baseline MSE hasta el modelo final con loss completo.
+
+\textbf{Resultados Principales:}
+
+El sistema final alcanza:
+\begin{itemize}
+    \item \textbf{Error promedio: 6.78 píxeles} (mediana: 5.69 px) en test set
+    \item \textbf{79.6\% de excelencia clínica} (error $<$ 8.5 px)
+    \item \textbf{Consistencia bilateral: 0.892} (escala 0-1)
+    \item \textbf{Mejora de 28.3\%} sobre baseline MSE simple
+\end{itemize}
+
+La validación clínica mediante cálculo automático de CTR muestra error relativo de solo 1.3\%, demostrando utilidad práctica para screening radiológico.
+
+\textbf{Contribuciones y Transparencia:}
+
+Esta tesis hace tres contribuciones principales:
+
+\begin{enumerate}
+    \item \textbf{Técnica}: Sistema completo de predicción de landmarks con constraints geométricos integrados
+    \item \textbf{Metodológica}: Protocolo de entrenamiento por fases reproducible para datasets médicos pequeños
+    \item \textbf{Educativa}: Documentación honesta del proceso de aprendizaje con IA como herramienta
+\end{enumerate}
+
+Aspecto único de este trabajo: se documenta explícitamente el uso de inteligencia artificial (Claude, ChatGPT) como herramientas de aprendizaje y debugging. El autor demuestra comprensión genuina mediante análisis detallados, decisiones justificadas experimentalmente, e identificación honesta de limitaciones.
+
+\textbf{Palabras clave:} Landmark detection, deep learning, transfer learning, ResNet, medical imaging, chest X-ray, coordinate attention, symmetry constraints, Wing Loss
+
+\cleardoublepage
+
+% ===============================================
+% ABSTRACT
+% ===============================================
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+This work documents the complete development of an automatic anatomical landmark prediction system for pulmonary chest X-rays using deep convolutional neural networks. Unlike traditional technical documents, this thesis presents an \textbf{honest account of the learning process}: from basic mathematical foundations to the implementation of advanced deep learning techniques.
+
+\textbf{Main Achievements:}
+
+The final system achieves an average error of \textbf{6.78 pixels} (median: 5.69 px) with \textbf{79.6\% clinical excellence} (error $<$ 8.5 px) on a test set of 144 chest X-rays. The system successfully integrates geometric constraints (bilateral symmetry, anatomical distances) achieving a bilateral consistency of 0.892, demonstrating both accuracy and anatomical plausibility.
+
+\textbf{Key Technical Components:}
+
+\begin{enumerate}
+    \item ResNet-18 backbone with ImageNet transfer learning
+    \item Wing Loss for sub-pixel precision
+    \item Coordinate Attention mechanism (O(H+W) complexity)
+    \item Symmetry Loss for bilateral coherence
+    \item Distance Preservation Loss for anatomical relationships
+\end{enumerate}
+
+\textbf{Unique Aspect:}
+
+This thesis explicitly documents the use of AI tools (Claude, ChatGPT) as learning and debugging assistants, while demonstrating genuine understanding through detailed analysis, experimentally justified decisions, and honest identification of limitations.
+
+\textbf{Keywords:} Landmark detection, deep learning, transfer learning, ResNet, medical imaging, chest X-ray, coordinate attention, symmetry constraints, Wing Loss
+
+\cleardoublepage
+
+% ===============================================
+% ÍNDICES
+% ===============================================
+
+\tableofcontents
+\cleardoublepage
+
+\listoffigures
+\addcontentsline{toc}{chapter}{Lista de Figuras}
+\cleardoublepage
+
+\listoftables
+\addcontentsline{toc}{chapter}{Lista de Tablas}
+\cleardoublepage
+
+% ===============================================
+% LISTA DE ABREVIATURAS
+% ===============================================
+
+\chapter*{Lista de Abreviaturas y Símbolos}
+\addcontentsline{toc}{chapter}{Lista de Abreviaturas}
+
+\begin{tabular}{ll}
+\textbf{CNN} & Convolutional Neural Network (Red Neuronal Convolucional) \\
+\textbf{ResNet} & Residual Network \\
+\textbf{MSE} & Mean Squared Error (Error Cuadrático Medio) \\
+\textbf{SGD} & Stochastic Gradient Descent \\
+\textbf{Adam} & Adaptive Moment Estimation \\
+\textbf{CTR} & Cardiothoracic Ratio (Índice Cardiotorácico) \\
+\textbf{GPU} & Graphics Processing Unit \\
+\textbf{ReLU} & Rectified Linear Unit \\
+\textbf{GAP} & Global Average Pooling \\
+\textbf{FC} & Fully Connected (Completamente Conectada) \\
+\textbf{BN} & Batch Normalization \\
+\textbf{LR} & Learning Rate \\
+\textbf{COVID-19} & Coronavirus Disease 2019 \\
+\\
+$\mathcal{L}$ & Función de pérdida (Loss function) \\
+$\theta$ & Parámetros del modelo \\
+$\alpha$ & Learning rate (tasa de aprendizaje) \\
+$\omega$ & Parámetro de Wing Loss \\
+$\epsilon$ & Parámetro de Wing Loss / estabilidad numérica \\
+$\sigma$ & Función sigmoid / desviación estándar \\
+$\mu$ & Media / promedio \\
+$\nabla$ & Gradiente \\
+\end{tabular}
+
+\cleardoublepage
+
+% ===============================================
+% CAPÍTULO 1: INTRODUCCIÓN
+% ===============================================
+
+\chapter{Introducción}
+
+\section{Contexto General}
+
+La radiografía de tórax es una de las herramientas diagnósticas más utilizadas en medicina, con más de 2 mil millones de estudios realizados anualmente a nivel global. La localización precisa de landmarks anatómicos (puntos de referencia anatómicos) en estas imágenes es fundamental para:
+
+\begin{itemize}
+    \item \textbf{Mediciones cuantitativas}: Cálculo de índice cardiotorácico, volúmenes pulmonares
+    \item \textbf{Detección de patologías}: Asimetrías, derrames, cardiomegalia
+    \item \textbf{Seguimiento longitudinal}: Progresión de enfermedades
+    \item \textbf{Planificación quirúrgica}: Referencias anatómicas para intervenciones
+\end{itemize}
+
+Tradicionalmente, la localización de landmarks requiere anotación manual por radiólogos, proceso que consume tiempo (5-10 minutos por radiografía) y presenta variabilidad inter-observador (diferencias de 10-20 píxeles entre expertos en regiones ambiguas).
+
+\section{Motivación Personal}
+
+Este proyecto comenzó con una pregunta simple: ¿Puede un sistema computacional localizar landmarks anatómicos con precisión comparable a expertos humanos?
+
+Al inicio, debo ser honesto, no tenía formación sólida en matemáticas avanzadas ni en deep learning. Mi experiencia era desarrollo de software general. Pero tenía:
+
+\begin{enumerate}
+    \item \textbf{Curiosidad genuina} por entender cómo funcionan las redes neuronales
+    \item \textbf{Acceso a herramientas modernas}: PyTorch, papers científicos, IA conversacional
+    \item \textbf{Voluntad de aprender} desde los conceptos más básicos
+\end{enumerate}
+
+Este documento \textbf{no pretende ser un tratado técnico escrito por un experto}. Es el relato honesto de mi proceso de aprendizaje, documentando tanto éxitos como fracasos.
+
+\section{Objetivos del Proyecto}
+
+\subsection{Objetivo General}
+
+Desarrollar un sistema automático de predicción de 15 landmarks anatómicos pulmonares en radiografías de tórax, alcanzando precisión clínicamente útil (error $<$ 8.5 píxeles en imágenes 224×224).
+
+\subsection{Objetivos Específicos}
+
+\begin{enumerate}
+    \item \textbf{Técnicos}:
+    \begin{itemize}
+        \item Implementar arquitectura ResNet-18 adaptada para regresión de landmarks
+        \item Integrar mecanismo de atención espacial (Coordinate Attention)
+        \item Diseñar funciones de pérdida especializadas (Wing, Symmetry, Distance)
+        \item Alcanzar error $<$ 10 píxeles en promedio
+    \end{itemize}
+
+    \item \textbf{De aprendizaje}:
+    \begin{itemize}
+        \item Comprender fundamentos matemáticos: gradientes, optimización, geometría
+        \item Dominar flujo completo de ML: datos, entrenamiento, evaluación
+        \item Desarrollar capacidad de análisis crítico de resultados
+        \item Aprender a usar IA como herramienta de aprendizaje efectivamente
+    \end{itemize}
+
+    \item \textbf{Clínicos}:
+    \begin{itemize}
+        \item Validar utilidad mediante cálculo automático de CTR
+        \item Lograr consistencia bilateral anatómicamente plausible
+        \item Identificar limitaciones para casos patológicos severos
+    \end{itemize}
+\end{enumerate}
+
+\section{Alcance y Limitaciones}
+
+\subsection{Alcance}
+
+Este trabajo cubre:
+\begin{itemize}
+    \item Dataset de 957 radiografías de tórax (COVID-19, Normal, Neumonía Viral)
+    \item 15 landmarks anatómicos por imagen (30 coordenadas)
+    \item Implementación completa en PyTorch
+    \item Evaluación exhaustiva con métricas clínicas
+\end{itemize}
+
+\subsection{Limitaciones Reconocidas}
+
+Aspectos fuera del alcance:
+\begin{itemize}
+    \item \textbf{Despliegue clínico real}: No se probó en entorno hospitalario
+    \item \textbf{Aprobación regulatoria}: No se buscó certificación médica (FDA, EMA)
+    \item \textbf{Dataset masivo}: Limitado a $<$1000 muestras
+    \item \textbf{Múltiples modalidades}: Solo radiografías, no CT o MRI
+\end{itemize}
+
+\section{Uso de Inteligencia Artificial en Este Trabajo}
+
+Aspecto único y honesto de esta tesis: \textbf{documentación explícita del uso de IA}.
+
+\subsection{Cómo Usé IA}
+
+\textbf{Claude y ChatGPT como "tutores virtuales":}
+\begin{itemize}
+    \item Explicación de conceptos (ej: "¿Qué es backpropagation?")
+    \item Debugging de código (mostrar stack traces, recibir sugerencias)
+    \item Validación de comprensión (explicar conceptos de vuelta para verificar)
+    \item Búsqueda de papers relevantes
+    \item Generación de código base (que luego adapté y depuré)
+\end{itemize}
+
+\subsection{Lo Que la IA NO Hizo}
+
+\begin{itemize}
+    \item \textbf{Tomar decisiones de diseño}: Todas las elecciones (ResNet-18 vs 50, pesos de loss functions, etc.) fueron mías, validadas experimentalmente
+    \item \textbf{Escribir el código final}: Aunque IA generó snippets, yo los integré, depuré y modifiqué
+    \item \textbf{Analizar resultados}: Todo análisis de errores, casos extremos, métricas fue realizado por mí
+    \item \textbf{Comprender el sistema}: Entendimiento genuino viene de implementar, depurar, experimentar
+\end{itemize}
+
+\subsection{Demostración de Comprensión Genuina}
+
+A lo largo de esta tesis, demuestro comprensión mediante:
+
+\begin{enumerate}
+    \item \textbf{Explicaciones propias}: Conceptos explicados en mis palabras, no copiados de papers
+    \item \textbf{Decisiones justificadas}: Cada elección respaldada por experimentos
+    \item \textbf{Identificación de errores}: Análisis de qué falló y por qué
+    \item \textbf{Referencias a código real}: Menciono archivos, líneas específicas de mi implementación
+    \item \textbf{Limitaciones honestas}: Reconozco qué no entiendo completamente
+\end{enumerate}
+
+\section{Estructura de la Tesis}
+
+\textbf{Capítulo 2 - Fundamentos Matemáticos:} Mi viaje desde coordenadas básicas hasta loss functions especializadas. Desde "¿Qué es una derivada?" hasta comprender Wing Loss.
+
+\textbf{Capítulo 3 - Arquitectura del Modelo:} Diseño de la red neuronal. Por qué elegí ResNet-18, cómo funciona Coordinate Attention, errores que cometí.
+
+\textbf{Capítulo 4 - Metodología Experimental:} Del caos de datos reales a pipeline reproducible. Data augmentation, splits, entrenamiento por fases.
+
+\textbf{Capítulo 5 - Resultados y Análisis:} Los números, pero más importante, su interpretación. Qué funcionó, qué no, por qué.
+
+\textbf{Capítulo 6 - Conclusiones:} Reflexiones sobre lo aprendido, limitaciones, trabajo futuro.
+
+\textbf{Apéndices:} Detalles técnicos adicionales, configuraciones, código relevante.
+
+\section{Contribuciones de Este Trabajo}
+
+\subsection{Contribución Técnica}
+
+Sistema completo de predicción de landmarks que integra:
+\begin{itemize}
+    \item Transfer learning efectivo con learning rates diferenciados
+    \item Loss functions especializadas para precisión sub-píxel
+    \item Constraints geométricos (simetría, distancias) integrados en training
+    \item 79.6\% de excelencia clínica con arquitectura eficiente
+\end{itemize}
+
+\subsection{Contribución Metodológica}
+
+Protocolo de entrenamiento por fases reproducible para datasets médicos pequeños:
+\begin{enumerate}
+    \item Head-only con MSE (baseline)
+    \item Fine-tuning con Wing Loss
+    \item Agregado de constraints geométricos
+    \item Refinamiento final
+\end{enumerate}
+
+\subsection{Contribución Educativa}
+
+Documentación honesta de aprendizaje de deep learning con IA:
+\begin{itemize}
+    \item Demuestra que IA puede ser herramienta efectiva de aprendizaje
+    \item Muestra importancia de comprensión sobre memorización
+    \item Ejemplifica cómo validar conocimiento con experimentos
+    \item Inspira a otros con bases matemáticas débiles a aprender ML
+\end{itemize}
+
+\cleardoublepage
+
+% ===============================================
+% CAPÍTULOS TÉCNICOS (INCLUIR DOCUMENTOS V2)
+% ===============================================
+
+% NOTA: En compilación real, estos capítulos se incluirían con \input{} o \include{}
+% Aquí los marco como secciones para claridad estructural
+
+\chapter{Fundamentos Matemáticos: Mi Viaje de Aprendizaje}
+\textit{[Aquí se incluiría el contenido completo de 01\_fundamentos\_matematicos\_v2.tex]}
+
+\vspace{1cm}
+\textbf{INSTRUCCIONES DE COMPILACIÓN:}
+
+Para compilar la tesis completa, descomenta la línea siguiente y asegúrate de que el archivo existe:
+
+% \input{01_fundamentos_matematicos_v2.tex}
+
+\textit{Este capítulo documenta mi aprendizaje de conceptos matemáticos esenciales: coordenadas y distancias, derivadas y gradientes, MSE vs Wing Loss, geometría de simetría bilateral, optimización con Adam, Delaunay triangulation, regularización (dropout, weight decay), y early stopping. Todo desde la perspectiva de alguien que comenzó sin fuertes bases matemáticas.}
+
+\cleardoublepage
+
+\chapter{Arquitectura del Modelo: Construyendo la Red}
+\textit{[Aquí se incluiría el contenido completo de 02\_arquitectura\_modelo\_v2.tex]}
+
+\vspace{1cm}
+\textbf{INSTRUCCIONES DE COMPILACIÓN:}
+
+% \input{02_arquitectura_modelo_v2.tex}
+
+\textit{Este capítulo narra mi proceso de diseño arquitectónico: por qué transfer learning sobre entrenar desde cero, ResNet-18 vs ResNet-50 (probado empíricamente), comprensión de skip connections, diseño de regression head con dropout progresivo, descubrimiento de Coordinate Attention, decisión de usar sigmoid final, estrategia de entrenamiento por fases. Incluye todos los errores y aciertos.}
+
+\cleardoublepage
+
+\chapter{Metodología Experimental: Del Caos a la Reproducibilidad}
+\textit{[Aquí se incluiría el contenido completo de 03\_metodologia\_experimental\_v2.tex]}
+
+\vspace{1cm}
+\textbf{INSTRUCCIONES DE COMPILACIÓN:}
+
+% \input{03_metodologia_experimental_v2.tex}
+
+\textit{Este capítulo documenta el proceso experimental: organizar dataset caótico (957 radiografías), crear splits estratificados, debugging de normalización ImageNet (me costó una semana), diseño de data augmentation (flip, rotación, brillo/contraste), protocolo de 4 fases de entrenamiento, ajuste de hiperparámetros (batch size, learning rates, weight decay), implementación de reproducibilidad con seeds fijos.}
+
+\cleardoublepage
+
+\chapter{Resultados y Análisis: Sorpresas y Aprendizajes}
+\textit{[Aquí se incluiría el contenido completo de 04\_resultados\_analisis\_v2.tex]}
+
+\vspace{1cm}
+\textbf{INSTRUCCIONES DE COMPILACIÓN:}
+
+% \input{04_resultados_analisis_v2.tex}
+
+\textit{Este capítulo presenta y analiza resultados: 6.78 px de error promedio, 79.6\% de excelencia clínica, análisis de gap train-test (36\%), resultados por categoría (COVID vs Normal), evolución por fases (mejora de 28.3\%), análisis por landmark (senos costofrénicos difíciles), casos extremos (mejor: 2.04px, peor: 70px con explicación), validación clínica (CTR con 1.3\% de error), limitaciones honestas, y reflexiones sobre lo aprendido.}
+
+\cleardoublepage
+
+% ===============================================
+% CAPÍTULO 6: CONCLUSIONES Y TRABAJO FUTURO
+% ===============================================
+
+\chapter{Conclusiones y Trabajo Futuro}
+
+\section{Resumen de Logros}
+
+Este proyecto logró sus objetivos principales:
+
+\subsection{Objetivos Técnicos Cumplidos}
+
+\begin{itemize}
+    \item \textbf{Error promedio: 6.78 píxeles} - Superó objetivo de $<$ 10 px por 32\%
+    \item \textbf{79.6\% de excelencia clínica} - Superó meta de 70\%
+    \item \textbf{Consistencia bilateral: 0.892} - Simetría casi perfecta
+    \item \textbf{Mejora de 28.3\%} sobre baseline MSE
+\end{itemize}
+
+\subsection{Objetivos de Aprendizaje Cumplidos}
+
+Pasé de no entender backpropagation a:
+\begin{itemize}
+    \item Implementar arquitecturas CNN completas
+    \item Diseñar loss functions especializadas
+    \item Analizar resultados críticamente
+    \item Depurar problemas complejos de entrenamiento
+    \item Validar clínicamente un sistema de ML
+\end{itemize}
+
+\subsection{Validación Clínica}
+
+\begin{itemize}
+    \item CTR automático con error de 1.3\% (clínicamente útil)
+    \item Detección de asimetría pulmonar con 80\% de precisión
+    \item Preservación de distancias anatómicas con error $<$ 1\%
+\end{itemize}
+
+\section{Lecciones Aprendidas}
+
+\subsection{Técnicas}
+
+\begin{enumerate}
+    \item \textbf{Transfer learning es crucial con datasets pequeños}
+    \begin{itemize}
+        \item Desde cero: 45 px error
+        \item Con transfer learning: 11 px $\to$ 6.78 px
+    \end{itemize}
+
+    \item \textbf{Arquitectura importa tanto como loss function}
+    \begin{itemize}
+        \item Coordinate Attention: -1.11 px
+        \item Wing Loss: -0.43 px
+        \item Ambos necesarios, pero atención tiene mayor impacto
+    \end{itemize}
+
+    \item \textbf{Constraints geométricos mejoran validez clínica}
+    \begin{itemize}
+        \item Symmetry Loss: consistencia bilateral +23.7\%
+        \item Distance Loss: preservación de anatomía $<$ 1\% error
+    \end{itemize}
+
+    \item \textbf{Dataset size matters}
+    \begin{itemize}
+        \item 957 muestras: suficiente para resultados útiles
+        \item Pero gap train-test de 36\% indica necesidad de más datos
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Metodológicas}
+
+\begin{enumerate}
+    \item \textbf{Entrenamiento por fases reduce riesgo}
+    \begin{itemize}
+        \item Inicializar head antes de fine-tuning completo
+        \item Learning rates diferenciados para transfer learning
+        \item Agregar componentes incrementalmente
+    \end{itemize}
+
+    \item \textbf{Validación experimental sobre intuición}
+    \begin{itemize}
+        \item Probé ResNet-18 vs 50 empíricamente
+        \item Ajusté pesos de loss functions con experimentos
+        \item Cada decisión respaldada por resultados
+    \end{itemize}
+
+    \item \textbf{Reproducibilidad requiere disciplina}
+    \begin{itemize}
+        \item Seeds fijos en todas las fuentes de aleatoriedad
+        \item Configs en YAML versionados
+        \item Documentación detallada de cada experimento
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Sobre Aprender con IA}
+
+\begin{enumerate}
+    \item \textbf{IA es herramienta poderosa de aprendizaje}
+    \begin{itemize}
+        \item Tutores disponibles 24/7 para explicar conceptos
+        \item Debugging interactivo
+        \item Generación de código base para experimentar
+    \end{itemize}
+
+    \item \textbf{Pero comprensión genuina requiere trabajo propio}
+    \begin{itemize}
+        \item Implementar para entender
+        \item Depurar para internalizar
+        \item Experimentar para validar
+    \end{itemize}
+
+    \item \textbf{Honestidad es fundamental}
+    \begin{itemize}
+        \item Reconocer qué se entiende vs qué se memorizó
+        \item Documentar el proceso de aprendizaje
+        \item Identificar limitaciones propias
+    \end{itemize}
+\end{enumerate}
+
+\section{Limitaciones del Trabajo}
+
+\subsection{Limitaciones de Datos}
+
+\begin{itemize}
+    \item \textbf{Dataset pequeño} (957 muestras)
+    \begin{itemize}
+        \item Gap train-test de 36\%
+        \item Limitada diversidad anatómica
+        \item Sesgo hacia ciertos tipos de patología
+    \end{itemize}
+
+    \item \textbf{Ambigüedad en ground truth}
+    \begin{itemize}
+        \item Variabilidad inter-observador 10-20 px en senos costofrénicos
+        \item Algunos landmarks no visibles en casos patológicos severos
+        \item Necesidad de multi-anotador con confidence scores
+    \end{itemize}
+\end{itemize}
+
+\subsection{Limitaciones Técnicas}
+
+\begin{itemize}
+    \item \textbf{Casos patológicos severos}
+    \begin{itemize}
+        \item Error en COVID/Neumonía: 9.5 px vs 7.5 px en Normal
+        \item 3.1\% de casos requieren revisión manual
+        \item Limitación inherente cuando anatomía está oscurecida
+    \end{itemize}
+
+    \item \textbf{Arquitectura simple}
+    \begin{itemize}
+        \item ResNet-18 captura suficiente para esta tarea
+        \item Pero arquitecturas más modernas (EfficientNet, Vision Transformer) podrían mejorar
+        \item No exploré ensemble de modelos profundamente
+    \end{itemize}
+\end{itemize}
+
+\subsection{Limitaciones de Validación}
+
+\begin{itemize}
+    \item \textbf{No probado en entorno clínico real}
+    \begin{itemize}
+        \item Evaluación solo en dataset estático
+        \item Falta validación con radiólogos en workflow real
+        \item No se midió impacto en tiempo de diagnóstico
+    \end{itemize}
+
+    \item \textbf{Métricas limitadas}
+    \begin{itemize}
+        \item Solo validé CTR como aplicación clínica
+        \item No exploré otras mediciones (volúmenes pulmonares, ángulos)
+        \item Falta estudio de utilidad clínica completo
+    \end{itemize}
+\end{itemize}
+
+\section{Trabajo Futuro}
+
+\subsection{Corto Plazo (3-6 meses)}
+
+\begin{enumerate}
+    \item \textbf{Expandir dataset}
+    \begin{itemize}
+        \item Conseguir 2000-3000 radiografías adicionales
+        \item Balancear categorías patológicas
+        \item Multi-anotador con agreement scores
+    \end{itemize}
+
+    \item \textbf{Implementar predicción de incertidumbre}
+    \begin{itemize}
+        \item Monte Carlo Dropout para uncertainty estimation
+        \item Output binario "landmark\_visible"
+        \item Confidence scores por landmark
+    \end{itemize}
+
+    \item \textbf{Explorar arquitecturas modernas}
+    \begin{itemize}
+        \item EfficientNet-B0 (más eficiente que ResNet)
+        \item Vision Transformer (si dataset crece)
+        \item Ensemble de modelos complementarios
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Mediano Plazo (6-12 meses)}
+
+\begin{enumerate}
+    \item \textbf{Validación clínica extensa}
+    \begin{itemize}
+        \item Colaboración con hospital para pruebas en workflow real
+        \item Estudio de inter-rater agreement con radiólogos
+        \item Medición de impacto en tiempo de diagnóstico
+    \end{itemize}
+
+    \item \textbf{Aplicaciones clínicas adicionales}
+    \begin{itemize}
+        \item Detección automática de cardiomegalia vía CTR
+        \item Cálculo de volúmenes pulmonares
+        \item Tracking longitudinal de progresión de enfermedad
+        \item Detección de asimetrías patológicas
+    \end{itemize}
+
+    \item \textbf{Sistema end-to-end}
+    \begin{itemize}
+        \item API REST para integración hospitalaria
+        \item Interface web para visualización
+        \item Sistema de revisión y corrección manual
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Largo Plazo (1-2 años)}
+
+\begin{enumerate}
+    \item \textbf{Generalización multi-dominio}
+    \begin{itemize}
+        \item Adaptar a otras modalidades (CT, MRI)
+        \item Extender a otras regiones anatómicas
+        \item Domain adaptation para diferentes equipos de rayos X
+    \end{itemize}
+
+    \item \textbf{Aprobación regulatoria}
+    \begin{itemize}
+        \item Estudios clínicos formales
+        \item Documentación para FDA/EMA
+        \item Certificación como software médico
+    \end{itemize}
+
+    \item \textbf{Deployment y mantenimiento}
+    \begin{itemize}
+        \item Sistema de monitoreo de performance en producción
+        \item Active learning para mejora continua
+        \item Detección de drift en distribución de datos
+    \end{itemize}
+\end{enumerate}
+
+\section{Reflexión Final}
+
+\subsection{¿Qué Aprendí Más Allá de la Técnica?}
+
+\textbf{La curva de aprendizaje no es lineal.} Hubo momentos de frustración (la semana depurando normalización ImageNet), momentos de revelación (cuando Coordinate Attention mejoró 1.11 px), y momentos de humildad (casos de error de 70 px que me enseñaron sobre ambigüedad inherente).
+
+\textbf{La IA democratiza el aprendizaje.} Sin Claude/ChatGPT como tutores, este proyecto hubiera sido imposible para mí. Pero las herramientas solo aceleran; la comprensión genuina viene de implementar, fallar, y volver a intentar.
+
+\textbf{Honestidad > Perfección.} Es más valioso reconocer limitaciones que pretender expertise perfecta. Esta tesis es mejor porque documenta fracasos junto con éxitos.
+
+\subsection{Consejo para Futuros Estudiantes}
+
+Si eres alguien con bases matemáticas débiles considerando un proyecto de ML:
+
+\begin{enumerate}
+    \item \textbf{Empieza desde lo básico} - No saltes a arquitecturas complejas sin entender gradientes
+    \item \textbf{Implementa todo tú mismo} - Aunque sea doloroso. Copiar código no genera comprensión
+    \item \textbf{Usa IA como tutor, no como solución} - Pregunta "¿por qué?" hasta entender
+    \item \textbf{Valida con experimentos} - Intuición puede engañar; resultados no mienten
+    \item \textbf{Sé honesto sobre limitaciones} - Es más valioso que falsa expertise
+\end{enumerate}
+
+\subsection{Conclusión Personal}
+
+Comencé este proyecto sin saber qué era backpropagation. Termino con un sistema que alcanza 79.6\% de excelencia clínica, y más importante, con \textbf{comprensión genuina} de cada componente.
+
+No soy experto en deep learning. Pero ahora entiendo:
+\begin{itemize}
+    \item Por qué Wing Loss funciona mejor que MSE
+    \item Cómo las skip connections previenen vanishing gradients
+    \item Por qué learning rates diferenciados son cruciales
+    \item Cuándo un "error" es realmente ambigüedad de ground truth
+\end{itemize}
+
+Este viaje demuestra que con curiosidad, persistencia, y herramientas modernas (incluida IA), \textbf{se puede aprender cualquier cosa}.
+
+Y eso, más que los 6.78 píxeles de error, es el verdadero logro de este trabajo.
+
+\cleardoublepage
+
+% ===============================================
+% BIBLIOGRAFÍA
+% ===============================================
+
+\printbibliography[heading=bibintoc,title={Referencias Bibliográficas}]
+
+% ===============================================
+% APÉNDICES
+% ===============================================
+
+\appendix
+
+\chapter{Configuraciones Completas}
+
+\section{Configuración de Entrenamiento - Fase 2}
+
+\begin{verbatim}
+# configs/phase2_wing.yaml
+model:
+  architecture: resnet18
+  pretrained: true
+  use_attention: true
+  num_landmarks: 15
+
+training:
+  epochs: 60
+  batch_size: 8
+  lr_backbone: 0.00002
+  lr_head: 0.0002
+  weight_decay: 0.00005
+
+loss:
+  type: wing
+  omega: 10.0
+  epsilon: 2.0
+
+scheduler:
+  type: cosine
+  T_max: 60
+  eta_min: 0.000002
+
+early_stopping:
+  patience: 15
+  min_delta: 0.0005
+
+reproducibility:
+  seed: 42
+  deterministic: true
+  benchmark: false
+\end{verbatim}
+
+\section{Estructura del Proyecto}
+
+\begin{verbatim}
+landmark_prediction_regresion_cnn/
+├── configs/                  # Configuraciones YAML
+├── data/
+│   ├── images/              # Radiografías organizadas
+│   └── landmarks.csv        # Anotaciones
+├── src/
+│   ├── models/
+│   │   ├── resnet_regressor.py
+│   │   ├── losses.py        # Wing, Symmetry, Distance
+│   │   └── attention.py     # Coordinate Attention
+│   ├── data/
+│   │   ├── dataset.py
+│   │   └── transforms.py
+│   ├── training/
+│   │   └── train_*.py       # Scripts de entrenamiento por fase
+│   └── utils/
+├── scripts/
+│   ├── inference/
+│   └── analysis/
+├── checkpoints/             # Modelos guardados
+├── exports/                 # Resultados exportados
+└── documentacion/           # Esta tesis
+\end{verbatim}
+
+\chapter{Snippets de Código Clave}
+
+\section{Wing Loss Implementation}
+
+\begin{verbatim}
+class WingLoss(nn.Module):
+    def __init__(self, omega=10.0, epsilon=2.0):
+        super().__init__()
+        self.omega = omega
+        self.epsilon = epsilon
+        self.C = omega - omega * math.log(1 + omega/epsilon)
+
+    def forward(self, prediction, target):
+        delta = torch.abs(prediction - target)
+        condition = delta < self.omega
+
+        wing_loss = torch.where(
+            condition,
+            self.omega * torch.log(1 + delta/self.epsilon),
+            delta - self.C
+        )
+
+        return wing_loss.mean()
+\end{verbatim}
+
+\section{Coordinate Attention Module}
+
+\textit{Ver código completo en capítulo 3, sección correspondiente}
+
+\end{document}

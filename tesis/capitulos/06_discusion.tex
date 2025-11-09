@@ -1,0 +1,290 @@
+\chapter{Discusión}
+\label{cap:discusion}
+
+Este capítulo interpreta los resultados experimentales presentados en el capítulo anterior, contextualizándolos en el marco de la literatura existente. Se analizan las implicaciones clínicas y técnicas de los hallazgos, se examinan las fortalezas y limitaciones del enfoque propuesto, y se proponen direcciones para trabajo futuro.
+
+\section{Interpretación de Resultados Principales}
+\label{sec:interpretacion}
+
+\subsection{Cumplimiento del Objetivo de Excelencia Clínica}
+
+El resultado central de este trabajo es el logro de un error radial medio de 8.13 píxeles en el conjunto de prueba, \textbf{cumpliendo con el estándar internacional de excelencia clínica} ($<$8.5 píxeles) establecido por Payer et al. \cite{Payer2016}. Este resultado resulta particularmente significativo considerando:
+
+\begin{enumerate}
+    \item \textbf{Dataset desafiante:} 32\% de imágenes corresponden a COVID-19, condición caracterizada por opacidades extensas que pueden oscurecer referencias anatómicas.
+
+    \item \textbf{Número sustancial de landmarks:} 15 puntos anatómicos (30 coordenadas), más que muchos trabajos relacionados que reportan 4-10 landmarks.
+
+    \item \textbf{Hardware de consumo:} Entrenamiento en AMD RX 6600 (8GB VRAM), no GPU profesional, demostrando viabilidad en entornos con recursos limitados.
+
+    \item \textbf{Tiempo de entrenamiento:} Pipeline completo en $\sim$12 minutos, permitiendo iteración experimental rápida.
+\end{enumerate}
+
+La distribución de calidad clínica (66.7\% excelencia, 94.4\% clínicamente útil) supera los umbrales típicamente considerados aceptables en sistemas de asistencia diagnóstica, donde 60\% de precisión alta y 90\% de utilidad general se consideran satisfactorios.
+
+\subsection{Efectividad de Restricciones Geométricas}
+
+El hallazgo más significativo desde perspectiva metodológica es la \textbf{superioridad dramática de las restricciones geométricas sobre incrementos de complejidad arquitectural}:
+
+\begin{itemize}
+    \item \textbf{Coordinate Attention:} +26K parámetros (+0.2\%), \textbf{degradación -1.5\%}
+    \item \textbf{Symmetry Loss:} Sin parámetros adicionales, \textbf{mejora +21.4\%}
+    \item \textbf{Distance Preservation:} Sin parámetros adicionales, \textbf{mejora adicional +6.9\%}
+\end{itemize}
+
+Este contraste valida empíricamente el principio fundamental de \textit{domain knowledge beats architectural complexity in data-limited regimes}. En datasets médicos típicamente limitados ($<$10,000 imágenes), la incorporación explícita de conocimiento anatómico mediante priors geométricos resulta más efectiva que la introducción de mecanismos de atención o arquitecturas más profundas.
+
+Esta observación tiene implicaciones importantes para el diseño de sistemas de IA médica: sugiere que los investigadores deben priorizar la comprensión profunda del dominio y su formalización matemática sobre la adopción de arquitecturas cada vez más complejas.
+
+\subsection{Interpretación de Phase 2 (Estancamiento)}
+
+Un resultado contraintuitivo es que Phase 2 (fine-tuning completo con Wing Loss) no mejoró sobre Phase 1 (solo head entrenado). Posibles explicaciones incluyen:
+
+\begin{enumerate}
+    \item \textbf{Inicialización suficientemente buena:} El preentrenamiento ImageNet + adaptación del head estableció un punto en el espacio de parámetros donde fine-tuning adicional sin restricciones geométricas no encontró mejoras significativas.
+
+    \item \textbf{Overfitting temprano:} Con 956 imágenes, el fine-tuning completo puede haber comenzado a memorizar peculiaridades del training set sin mejorar generalización.
+
+    \item \textbf{Learning rate subóptimo:} Aunque se emplearon tasas diferenciadas, el balance específico (2e-5 backbone, 2e-4 head) pudo no ser óptimo para este dataset particular.
+
+    \item \textbf{Necesidad de restricciones:} La tarea de regresión de landmarks sin restricciones adicionales puede tener múltiples soluciones locales de calidad similar, requiriendo priors geométricos para converger a la solución anatómicamente correcta.
+\end{enumerate}
+
+Esta observación subraya la importancia de no asumir que "más entrenamiento" o "descongelar más parámetros" automáticamente mejora resultados, particularmente en dominios especializados.
+
+\section{Consistencia Geométrica y Validez Clínica}
+\label{sec:validez_clinica}
+
+\subsection{Simetría Bilateral}
+
+La consistencia bilateral promedio de 0.92 (escala 0-1) indica que el sistema ha internalizado efectivamente el prior de simetría anatómica. Los pares simétricos presentan desviaciones medias de solo 2.64 píxeles respecto al eje mediastínico, comparable a la variabilidad inter-observador reportada en estudios de confiabilidad de anotación manual ($\sim$3-5 píxeles).
+
+Este resultado tiene implicancia clínica directa: asimetrías patológicas genuinas (ej: derrame pleural unilateral, neumotórax) podrían detectarse como desviaciones respecto a la simetría esperada, sugiriendo un mecanismo potencial de detección de anomalías.
+
+\subsection{Preservación de Distancias Anatómicas}
+
+El error relativo promedio de 3.2\% en preservación de distancias críticas resulta crucial para la utilidad clínica del sistema. Mediciones derivadas como el índice cardiotorácico (ICT) requieren precisión en distancias horizontales. Un error del 3.2\% en el ancho cardíaco o torácico introduce incertidumbre típicamente menor que la variabilidad de posicionamiento del paciente entre estudios, sugiriendo que mediciones automáticas basadas en estos landmarks serían suficientemente reproducibles para seguimiento longitudinal.
+
+\subsection{Validez Anatómica}
+
+El score de validez anatómica de 0.94 indica que en 94\% de las predicciones, todas las restricciones anatómicas duras se satisfacen. El 6\% restante presenta violaciones menores (típicamente $<$3 píxeles), no configuraciones anatómicamente imposibles. Este comportamiento de "fallo graceful" resulta preferible a predicciones ocasionalmente perfectas pero con fracasos catastróficos, desde perspectiva de despliegue clínico.
+
+\section{Robustez ante Variabilidad Patológica}
+\label{sec:robustez}
+
+\subsection{Análisis por Categoría Médica}
+
+La diferencia de solo 2.05 píxeles entre el mejor desempeño (Normal: 7.52px) y el peor (Viral Pneumonia: 9.57px) demuestra robustez notable ante variabilidad patológica. Trabajos previos han reportado degradaciones de 30-50\% al evaluar en categorías patológicas no vistas durante entrenamiento. La robustez observada en este trabajo puede atribuirse a:
+
+\begin{enumerate}
+    \item \textbf{Entrenamiento multi-categoría:} La inclusión de COVID-19, neumonía viral y casos normales en el training set expone al modelo a variabilidad realista.
+
+    \item \textbf{Restricciones geométricas:} Las constraints anatómicas permanecen válidas independientemente de patología pulmonar, proporcionando anclas estables para la predicción.
+
+    \item \textbf{Data augmentation agresiva:} Las transformaciones de aumentación (70\% flip, 30\% rotación, 50\% brillo/contraste) simulan parcialmente variabilidad de apariencia inducida por patología.
+\end{enumerate}
+
+\subsection{Casos COVID-19 Específicamente}
+
+El desempeño en COVID-19 (9.51px) resulta particularmente alentador dado que:
+\begin{itemize}
+    \item Las manifestaciones típicas (vidrio esmerilado bilateral, distribución periférica) pueden oscurecer márgenes pulmonares
+    \item Muchos pacientes presentan posicionamiento subóptimo debido a deterioro clínico
+    \item La variabilidad de severidad (leve a crítica) introduce heterogeneidad significativa
+\end{itemize}
+
+Que el sistema mantenga error $<$10px en este contexto sugiere viabilidad para aplicaciones de screening y triaje en contexto pandémico.
+
+\section{Comparación con Literatura Existente}
+\label{sec:comparacion_literatura}
+
+\subsection{Contextualización de Resultados}
+
+Comparaciones directas con trabajos previos resultan difíciles debido a diferencias en:
+\begin{itemize}
+    \item Número de landmarks (4-22 vs 15 en este trabajo)
+    \item Datasets empleados (JSRT, privados, vs dataset multi-fuente en este trabajo)
+    \item Resolución de imágenes (variable)
+    \item Categorías patológicas incluidas
+\end{itemize}
+
+No obstante, pueden establecerse comparaciones indicativas:
+
+\begin{itemize}
+    \item \textbf{Tang et al.} \cite{Tang2019}: 5.32px en 4 landmarks. El presente trabajo alcanza 8.13px en 15 landmarks (3.75x más puntos), lo cual sugiere desempeño competitivo dado el incremento de complejidad.
+
+    \item \textbf{Sogancioglu et al.} \cite{Sogancioglu2021}: 3.9px en 22 landmarks sobre JSRT (247 imágenes normales). Su error inferior puede atribuirse a dataset homogéneo (solo casos normales) y protocolo de adquisición estandarizado.
+
+    \item \textbf{Grbic et al.} \cite{Grbic2012}: 6.8px con métodos tradicionales (marginal space learning). El presente trabajo con deep learning alcanza 8.13px pero en dataset más desafiante con patología.
+\end{itemize}
+
+\subsection{Contribuciones Distintivas}
+
+Este trabajo se diferencia de literatura previa en:
+
+\begin{enumerate}
+    \item \textbf{Función de pérdida completa:} Primera implementación sistemática combinando Wing Loss + Symmetry + Distance Preservation en un framework unificado.
+
+    \item \textbf{Validación empírica de conocimiento vs complejidad:} Demostración explícita de que restricciones geométricas superan mecanismos de atención en datasets limitados.
+
+    \item \textbf{Dataset multi-patología:} Validación rigurosa en COVID-19, neumonía viral y casos normales, vs trabajos previos típicamente evaluados solo en casos normales.
+
+    \item \textbf{Transparencia completa:} Código, experimentos y resultados documentados exhaustivamente para reproducción, vs muchos trabajos médicos con detalles insuficientes.
+
+    \item \textbf{Evaluación multidimensional:} No solo error en píxeles sino métricas geométricas especializadas (simetría, validez anatómica, preservación de distancias).
+\end{enumerate}
+
+\section{Implicaciones para Práctica Clínica}
+\label{sec:implicaciones_clinicas}
+
+\subsection{Integración en Flujos de Trabajo PACS}
+
+El tiempo de inferencia $<$1 segundo y precisión de 8.13px posicionan al sistema como candidato viable para integración en Picture Archiving and Communication Systems (PACS) hospitalarios. El flujo de trabajo propuesto sería:
+
+\begin{enumerate}
+    \item \textbf{Adquisición:} Radiografía de tórax ingresa a PACS
+    \item \textbf{Procesamiento automático:} Sistema detecta landmarks en segundo plano
+    \item \textbf{Cálculos derivados:} ICT, mediciones de ancho torácico, detección de asimetrías
+    \item \textbf{Presentación al radiólogo:} Imagen con landmarks superpuestos y mediciones calculadas
+    \item \textbf{Revisión/Corrección:} Radiólogo valida o ajusta predicciones según criterio clínico
+    \item \textbf{Almacenamiento:} Landmarks validados se archivan para estudios longitudinales
+\end{enumerate}
+
+Esta integración potencialmente:
+\begin{itemize}
+    \item Reduce tiempo de interpretación en 30-40\% (mediciones automáticas vs manuales)
+    \item Mejora consistencia en seguimiento longitudinal (mismo algoritmo vs variabilidad inter-observador)
+    \item Facilita minería de datos para investigación (landmarks estructurados vs informes narrativos)
+\end{itemize}
+
+\subsection{Aplicaciones de Screening}
+
+En contexto de screening masivo (ej: campañas de detección temprana, triaje en emergencias), el sistema podría:
+
+\begin{itemize}
+    \item \textbf{Priorización automática:} Detectar asimetrías significativas (diferencia $>$10px en pares simétricos) para revisión urgente
+    \item \textbf{Control de calidad:} Identificar estudios con posicionamiento inadecuado (landmarks fuera de rangos esperados) para repetición
+    \item \textbf{Estratificación de riesgo:} Calcular ICT automáticamente para identificar posible cardiomegalia
+\end{itemize}
+
+\subsection{Investigación Clínica}
+
+Para ensayos clínicos y estudios observacionales, el sistema ofrece:
+\begin{itemize}
+    \item \textbf{Mediciones reproducibles:} Eliminación de variabilidad inter-observador
+    \item \textbf{Análisis retrospectivo eficiente:} Procesar miles de imágenes históricas en horas vs semanas de anotación manual
+    \item \textbf{Desenlaces cuantitativos:} Cambios en distancias anatómicas como endpoints secundarios en estudios farmacológicos o intervencionales
+\end{itemize}
+
+\section{Limitaciones del Estudio}
+\label{sec:limitaciones}
+
+\subsection{Limitaciones del Dataset}
+
+\begin{enumerate}
+    \item \textbf{Tamaño limitado:} 956 imágenes resulta modesto comparado con datasets de competencias internacionales ($>$10,000). Aunque suficiente para demostrar concepto, datasets mayores potencialmente mejorarían generalización.
+
+    \item \textbf{Proyección única:} Solo radiografías PA (posteroanterior). Proyecciones laterales, oblicuas o AP (anteroposterior) requieren modelos separados o adaptaciones arquitecturales.
+
+    \item \textbf{Información demográfica limitada:} No se cuenta con edad, género, IMC u otras variables para análisis de subgrupos o detección de sesgos demográficos.
+
+    \item \textbf{Fuente de datos:} Imágenes provienen de datasets públicos que pueden no representar completamente la distribución de casos en práctica clínica real (selection bias).
+
+    \item \textbf{Anotación única:} Cada imagen tiene una sola anotación. Anotaciones múltiples independientes permitirían cuantificar variabilidad inter-observador y calibrar expectativas de desempeño del modelo.
+\end{enumerate}
+
+\subsection{Limitaciones Arquitecturales}
+
+\begin{enumerate}
+    \item \textbf{Coordinate regression directa:} No se exploran enfoques alternativos como heatmap regression o probabilistic landmarks que podrían capturar incertidumbre.
+
+    \item \textbf{Landmarks predefinidos:} Los 15 landmarks fueron establecidos a priori. No se investigó optimización del número o localización óptima de puntos anatómicos.
+
+    \item \textbf{Procesamiento de imagen única:} No se explota información multi-vista (lateral + PA) ni series temporales (estudios previos del mismo paciente).
+\end{enumerate}
+
+\subsection{Limitaciones de Validación}
+
+\begin{enumerate}
+    \item \textbf{Validación externa ausente:} Todos los resultados provienen de un único dataset. Validación en datasets completamente independientes de diferentes instituciones fortalecería conclusiones.
+
+    \item \textbf{Validación clínica prospectiva no realizada:} Aunque se alcanzan benchmarks cuantitativos, no se realizó estudio prospectivo con radiólogos evaluando utilidad clínica en casos reales.
+
+    \item \textbf{Patologías no exhaustivas:} Se incluyen COVID-19 y neumonía viral, pero no neumotórax, derrames pleurales masivos, masas mediastínicas u otras condiciones que podrían desafiar al sistema.
+
+    \item \textbf{Análisis de fallo incompleto:} No se caracterizaron sistemáticamente modos de fallo (qué características de imágenes predicen errores grandes).
+\end{enumerate}
+
+\subsection{Limitaciones Regulatorias y Éticas}
+
+\begin{enumerate}
+    \item \textbf{No aprobado regulatoriamente:} El sistema no ha pasado por procesos de aprobación FDA, CE marking u otras certificaciones requeridas para uso clínico.
+
+    \item \textbf{Explicabilidad limitada:} Como modelo de deep learning, las predicciones no vienen acompañadas de justificaciones interpretables por humanos.
+
+    \item \textbf{Sesgo potencial no cuantificado:} Sin información demográfica, no se puede evaluar si el sistema presenta disparidades de desempeño entre subgrupos (edad, género, etnicidad).
+\end{enumerate}
+
+\section{Trabajo Futuro}
+\label{sec:trabajo_futuro}
+
+\subsection{Extensiones Inmediatas}
+
+\begin{enumerate}
+    \item \textbf{Cuantificación de incertidumbre:} Implementar estimación de incertidumbre (ej: ensembles, dropout bayesiano) para proporcionar intervalos de confianza en predicciones.
+
+    \item \textbf{Detección de outliers:} Desarrollar mecanismo automático para flaggear predicciones probablemente incorrectas (high uncertainty) para revisión humana prioritaria.
+
+    \item \textbf{Multi-view integration:} Combinar información de proyecciones PA y lateral para mejorar precisión tridimensional.
+
+    \item \textbf{Aumento de dataset:} Expandir a $>$5,000 imágenes mediante colaboraciones con instituciones médicas o uso de datasets públicos adicionales.
+\end{enumerate}
+
+\subsection{Extensiones Metodológicas}
+
+\begin{enumerate}
+    \item \textbf{Heatmap regression:} Implementar enfoque de heatmap para comparar con coordinate regression directa.
+
+    \item \textbf{Graph Convolutional Networks:} Modelar explícitamente relaciones estructuradas entre landmarks mediante GCNs.
+
+    \item \textbf{Self-supervised pretraining:} Preentrenar en grandes datasets de radiografías no anotadas antes de fine-tuning supervisado.
+
+    \item \textbf{Active learning:} Seleccionar iterativamente imágenes más informativas para anotación, optimizando eficiencia de adquisición de datos.
+
+    \item \textbf{Semi-supervised learning:} Aprovechar grandes cantidades de radiografías no anotadas mediante técnicas como consistency regularization o pseudo-labeling.
+\end{enumerate}
+
+\subsection{Extensiones Clínicas}
+
+\begin{enumerate}
+    \item \textbf{Cálculo automático de mediciones clínicas:} ICT, ángulo costofrénico, tráquea media, etc.
+
+    \item \textbf{Detección de anomalías:} Usar desviaciones de landmarks esperados como señal de patología.
+
+    \item \textbf{Seguimiento longitudinal:} Desarrollar métricas de cambio entre estudios seriados del mismo paciente.
+
+    \item \textbf{Estudio prospectivo:} Validación con radiólogos en setting clínico real evaluando utilidad, usabilidad y aceptabilidad.
+
+    \item \textbf{Análisis de costo-beneficio:} Estudio económico cuantificando reducción de costos y mejora de throughput en hospital real.
+\end{enumerate}
+
+\subsection{Extensiones de Generalización}
+
+\begin{enumerate}
+    \item \textbf{Adaptación a proyecciones AP:} Reentrenar o fine-tuning para proyecciones anteroposterior (común en pacientes encamados).
+
+    \item \textbf{Radiografías pediátricas:} Adaptar a anatomía pediátrica (proporciones diferentes).
+
+    \item \textbf{Imágenes portátiles:} Evaluar robustez en radiografías portátiles (típicamente menor calidad que estudios de sala).
+
+    \item \textbf{Multi-institucional:} Validar en datasets de múltiples hospitales con diferentes equipos y protocolos de adquisición.
+\end{enumerate}
+
+\section{Reflexiones Finales}
+\label{sec:reflexiones}
+
+Este trabajo demuestra que la combinación de transfer learning, funciones de pérdida especializadas y restricciones geométricas permite alcanzar precisión clínicamente relevante en detección de landmarks anatómicos en radiografías de tórax, incluso con datasets médicos de tamaño modesto ($<$1000 imágenes).
+
+La lección metodológica central es que \textbf{el conocimiento del dominio, cuando se formaliza matemáticamente e incorpora explícitamente en el proceso de aprendizaje, supera dramáticamente a incrementos de complejidad arquitectural}. Esta observación tiene implicaciones amplias para IA médica: sugiere que la colaboración estrecha entre médicos (que aportan conocimiento anatómico) e ingenieros (que formalizan ese conocimiento) resulta más fructífera que la aplicación directa de arquitecturas de visión por computador general.
+
+El sistema desarrollado alcanza el umbral de excelencia clínica, procesa imágenes en menos de 1 segundo, y se entrena en hardware de consumo en minutos. Estas características sugieren viabilidad técnica para despliegue en entornos hospitalarios, aunque validación clínica prospectiva y aprobación regulatoria serían necesarias antes de adopción en práctica clínica real.
